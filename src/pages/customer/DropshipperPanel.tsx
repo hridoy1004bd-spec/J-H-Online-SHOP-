@@ -5,7 +5,7 @@ import { supabase } from "../../lib/supabase";
 import KycForm from "../../components/KycForm";
 import DsResellers from "../../components/DsResellers";
 import DsProductSheet from "../../components/DsProductSheet";
-import { notifyDsOrder, extractOrderId } from "../../services/dsNotify";
+import { notifyDsOrder } from "../../services/dsNotify";
 import { mobileToInternalEmail } from "../../services/otpService";
 import { isValidBangladeshiMobile } from "../../utils/validation";
 import { kycErr } from "../../services/kycService";
@@ -181,13 +181,24 @@ export default function DropshipperPanel() {
     const items = lines
       .filter((l) => l.product_id)
       .map((l) => ({ product_id: l.product_id, qty: Math.floor(Number(l.qty) || 0), variant_note: l.variant.trim() }));
-    let newId: number | string | null = null;
-    const ok = await run(async () => {
-      const r = await dsRpc("ds_place_order", { p_items: items, p_name: cName, p_mobile: cMobile, p_address: cAddr, p_note: cNote });
-      newId = extractOrderId(r);
-    }, "অর্ডার জমা হয়েছে");
+    const payload = {
+      partner: me?.name ?? "",
+      partner_mobile: me?.mobile ?? "",
+      customer: cName,
+      mobile: cMobile,
+      address: cAddr,
+      note: cNote,
+      items: lines
+        .filter((l) => l.product_id && prodMap[l.product_id])
+        .map((l) => ({ name: productTitle(prodMap[l.product_id]), variant: l.variant.trim(), qty: Math.floor(Number(l.qty) || 0), sell: myMap[l.product_id] ?? 0 })),
+      subtotal: calc.sub,
+      delivery: Number(settings?.delivery_charge ?? 0),
+      total: calc.total,
+      profit: calc.profit
+    };
+    const ok = await run(() => dsRpc("ds_place_order", { p_items: items, p_name: cName, p_mobile: cMobile, p_address: cAddr, p_note: cNote }), "অর্ডার জমা হয়েছে");
     if (ok) {
-      void notifyDsOrder(newId); // Telegram + Google Sheet + WhatsApp (সার্ভার ফাংশন)
+      void notifyDsOrder(payload); // Google Sheet + Telegram (Apps Script)
       setLines([{ product_id: "", qty: "1", variant: "" }]);
       setCName("");
       setCMobile("");

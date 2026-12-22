@@ -20,7 +20,7 @@ interface SignupResult {
   code?: string;
 }
 
-function mobileToInternalEmail(mobile: string): string {
+export function mobileToInternalEmail(mobile: string): string {
   return `${mobile}@customers.jhonlineshop.internal`;
 }
 

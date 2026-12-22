@@ -1,94 +1,86 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { BadgeCheck, Box, ChartNoAxesCombined, Package, Search, Share2, ShoppingBag, Wallet } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import KycForm from "../../components/KycForm";
 import DsResellers from "../../components/DsResellers";
-import DsProductSheet from "../../components/DsProductSheet";
+import DsGuest from "../../components/dropship/DsGuest";
+import { DsHome, DsList, DsProductView, Social } from "../../components/dropship/DsShop";
+import { Customer, DsBalance, DsCart, DsDash, DsOrders, Line } from "../../components/dropship/DsAccount";
+import { FULL_SELECT, Img, NavItem, Prod, Shell } from "../../components/dropship/ui";
 import { notifyDsOrder } from "../../services/dsNotify";
-import { mobileToInternalEmail } from "../../services/otpService";
-import { isValidBangladeshiMobile } from "../../utils/validation";
 import { kycErr } from "../../services/kycService";
 import { useToast } from "../../contexts/ToastContext";
+import { useAuth } from "../../contexts/AuthContext";
+import { getTheme, setTheme } from "../../utils/theme";
 import {
-  DS_STATUS_BN,
-  DsLedger,
-  DsMy,
-  DsOrder,
-  DsPartner,
-  DsProduct,
-  DsSettings,
-  DsWithdrawal,
-  PRODUCT_SELECT,
-  copyText,
-  dsErr,
-  dsRpc,
-  fmtDT,
-  productImage,
-  productTitle,
-  shareLink,
-  statusClass,
-  tk
+  DS_STATUS_BN, DsLedger, DsMy, DsOrder, DsPartner, DsSettings, DsWithdrawal,
+  PRODUCT_SELECT, copyText, dsErr, dsRpc, productTitle, shareLink, tk
 } from "../../services/dropshipService";
 
-type Tab = "products" | "mine" | "order" | "orders" | "earn" | "resellers";
-const TABS: { k: Tab; label: string }[] = [
-  { k: "products", label: "Products" },
-  { k: "mine", label: "My Products" },
-  { k: "order", label: "নতুন অর্ডার" },
-  { k: "orders", label: "My Orders" },
-  { k: "earn", label: "Earnings" },
-  { k: "resellers", label: "আমার রিসেলার" }
+const PHONE = import.meta.env.VITE_PHONE_NUMBER;
+const WHATSAPP = import.meta.env.VITE_WHATSAPP_NUMBER;
+
+const GUEST_NAV: NavItem[] = [
+  { k: "home", icon: "🏠", label: "হোম" },
+  { k: "login", icon: "➡️", label: "লগইন" },
+  { k: "register", icon: "👤", label: "রেজিস্ট্রেশন" },
+  { k: "contact", icon: "📞", label: "যোগাযোগ" }
+];
+const USER_NAV: NavItem[] = [
+  { k: "home", icon: "🏠", label: "হোম" },
+  { k: "products", icon: "📁", label: "প্রোডাক্ট" },
+  { k: "orders", icon: "📋", label: "অর্ডার" },
+  { k: "inbox", icon: "🔔", label: "ইনবক্স" }
 ];
 
-const box = "rounded-2xl border border-slate-100 bg-white p-5 shadow-sm";
-const inp = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500";
-const btnG = "rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60";
-const btnL = "rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60";
+const EMPTY: Customer = { name: "", mobile: "", address: "", note: "" };
 
-interface Line {
-  product_id: string;
-  qty: string;
-  variant: string;
+function readFavs(id: string): string[] {
+  try {
+    return JSON.parse(localStorage.getItem("jh_ds_fav_" + id) || "[]");
+  } catch {
+    return [];
+  }
 }
 
 export default function DropshipperPanel() {
   const { showToast } = useToast();
+  const { signOut, refreshCustomer } = useAuth();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const view = params.get("v") || "home";
+  const arg = params.get("a") || "";
+
   const [ready, setReady] = useState(false);
   const [logged, setLogged] = useState(false);
-  const [me, setMe] = useState<DsPartner | null>(null);
+  const [me, setMe] = useState<(DsPartner & { reject_reason?: string | null }) | null>(null);
   const [settings, setSettings] = useState<DsSettings | null>(null);
-  const [products, setProducts] = useState<DsProduct[]>([]);
+  const [products, setProducts] = useState<Prod[]>([]);
   const [mine, setMine] = useState<DsMy[]>([]);
   const [orders, setOrders] = useState<DsOrder[]>([]);
   const [ledger, setLedger] = useState<DsLedger[]>([]);
   const [wds, setWds] = useState<DsWithdrawal[]>([]);
-  const [tab, setTab] = useState<Tab>("products");
+  const [social, setSocial] = useState<Social>({});
   const [busy, setBusy] = useState(false);
-  const [search, setSearch] = useState("");
-  const [prices, setPrices] = useState<Record<string, string>>({});
-  // আবেদন
-  // নতুন অর্ডার
-  const [lines, setLines] = useState<Line[]>([{ product_id: "", qty: "1", variant: "" }]);
-  const [cName, setCName] = useState("");
-  const [cMobile, setCMobile] = useState("");
-  const [cAddr, setCAddr] = useState("");
-  const [cNote, setCNote] = useState("");
-  // টাকা তোলা
-  const [wMethod, setWMethod] = useState("bKash");
-  const [wAcc, setWAcc] = useState("");
-  const [wAmt, setWAmt] = useState("");
-  const [sheet, setSheet] = useState<DsProduct | null>(null);
-  const [lm, setLm] = useState("");
-  const [lp, setLp] = useState("");
-  const [showPw, setShowPw] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [cust, setCust] = useState<Customer>(EMPTY);
+  const [favs, setFavs] = useState<string[]>([]);
+
+  const go = useCallback(
+    (v: string, a?: string) => {
+      setParams(a ? { v, a } : { v });
+      setMenu(false);
+      window.scrollTo(0, 0);
+    },
+    [setParams]
+  );
 
   const load = useCallback(async () => {
-    const {
-      data: { session }
-    } = await supabase.auth.getSession();
+    const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
       setLogged(false);
+      setMe(null);
       setReady(true);
       return;
     }
@@ -97,20 +89,26 @@ export default function DropshipperPanel() {
     setMe((p as DsPartner) ?? null);
     if (p && (p as DsPartner).status === "Approved") {
       const pid = (p as DsPartner).id;
-      const [s, pr, my, o, l, w] = await Promise.all([
+      setFavs(readFavs(pid));
+      const [s, full, my, o, l, w, st] = await Promise.all([
         supabase.from("ds_settings").select("*").eq("id", 1).maybeSingle(),
-        supabase.from("ds_products").select(PRODUCT_SELECT).eq("is_active", true),
+        supabase.from("ds_products").select(FULL_SELECT).eq("is_active", true),
         supabase.from("ds_my_products").select("*").eq("partner_id", pid),
         supabase.from("ds_orders").select("*,ds_order_items(*)").eq("partner_id", pid).order("id", { ascending: false }).limit(100),
         supabase.from("ds_ledger").select("*").eq("partner_id", pid).order("id", { ascending: false }).limit(100),
-        supabase.from("ds_withdrawals").select("*").eq("partner_id", pid).order("id", { ascending: false }).limit(50)
+        supabase.from("ds_withdrawals").select("*").eq("partner_id", pid).order("id", { ascending: false }).limit(50),
+        supabase.from("store_settings").select("phone,facebook_url,youtube_url,telegram_url").eq("id", 1).maybeSingle()
       ]);
+      // ক্যাটাগরি/স্টকসহ আনা না গেলে আগের সাধারণ তালিকা
+      let rows: unknown = full.data;
+      if (full.error) rows = (await supabase.from("ds_products").select(PRODUCT_SELECT).eq("is_active", true)).data;
       setSettings((s.data as DsSettings) ?? null);
-      setProducts((pr.data ?? []) as unknown as DsProduct[]);
+      setProducts((rows ?? []) as Prod[]);
       setMine((my.data ?? []) as DsMy[]);
       setOrders((o.data ?? []) as DsOrder[]);
       setLedger((l.data ?? []) as DsLedger[]);
       setWds((w.data ?? []) as DsWithdrawal[]);
+      setSocial({ phone: st.data?.phone, facebook: st.data?.facebook_url, youtube: st.data?.youtube_url, telegram: st.data?.telegram_url });
     }
     setReady(true);
   }, []);
@@ -134,478 +132,197 @@ export default function DropshipperPanel() {
     }
   }
 
-  const myMap = useMemo(() => {
-    const m: Record<string, number> = {};
-    mine.forEach((x) => (m[x.product_id] = Number(x.sell_price)));
-    return m;
-  }, [mine]);
-  const prodMap = useMemo(() => {
-    const m: Record<string, DsProduct> = {};
-    products.forEach((x) => (m[x.product_id] = x));
-    return m;
-  }, [products]);
+  const prices: Record<string, number> = {};
+  mine.forEach((x) => (prices[x.product_id] = Number(x.sell_price)));
+  const prods: Record<string, Prod> = {};
+  products.forEach((x) => (prods[x.product_id] = x));
 
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return products.filter((p) => !q || productTitle(p).toLowerCase().includes(q));
-  }, [products, search]);
-  const myProducts = products.filter((p) => myMap[p.product_id] != null);
-
-  const live = orders.filter((o) => ["Pending", "Confirmed", "Shipped"].includes(o.status));
-  const delivered = orders.filter((o) => o.status === "Delivered");
-  const pendingProfit = live.reduce((s, o) => s + Number(o.profit), 0);
-  const deliveredSales = delivered.reduce((s, o) => s + Number(o.subtotal), 0);
-
-  async function share(p: DsProduct) {
+  async function share(p: Prod) {
     if (!me) return;
     const ok = await copyText(shareLink(me.code, p.product_id));
     showToast(ok ? "লিংক কপি হয়েছে" : "কপি করা গেল না", ok ? "success" : "error");
   }
 
-  // নতুন অর্ডারের হিসাব
-  const calc = useMemo(() => {
-    let sub = 0;
-    let profit = 0;
-    lines.forEach((l) => {
-      const p = prodMap[l.product_id];
-      const q = Math.max(0, Math.floor(Number(l.qty) || 0));
-      if (p && myMap[l.product_id] != null) {
-        sub += myMap[l.product_id] * q;
-        profit += (myMap[l.product_id] - Number(p.wholesale)) * q;
-      }
-    });
-    return { sub, profit, total: sub + Number(settings?.delivery_charge ?? 0) };
-  }, [lines, prodMap, myMap, settings]);
+  function toggleFav(id: string) {
+    if (!me) return;
+    const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id];
+    setFavs(next);
+    try {
+      localStorage.setItem("jh_ds_fav_" + me.id, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const savePrice = (id: string, sell: number | null, msg: string) => run(() => dsRpc("ds_set_my_product", { p_product: id, p_sell: sell }), msg);
+
+  async function addLine(p: Prod, sell: number, qty: number, variant: string, checkout: boolean) {
+    if (!(await savePrice(p.product_id, sell, "অর্ডার তালিকায় যোগ হয়েছে"))) return;
+    setLines((prev) => [...prev, { product_id: p.product_id, qty, variant }]);
+    go(checkout ? "cart" : "products");
+  }
 
   async function submitOrder() {
-    const items = lines
-      .filter((l) => l.product_id)
-      .map((l) => ({ product_id: l.product_id, qty: Math.floor(Number(l.qty) || 0), variant_note: l.variant.trim() }));
+    const valid = lines.filter((l) => prods[l.product_id]);
+    const items = valid.map((l) => ({ product_id: l.product_id, qty: l.qty, variant_note: l.variant }));
+    const sub = valid.reduce((s, l) => s + (prices[l.product_id] ?? 0) * l.qty, 0);
+    const profit = valid.reduce((s, l) => s + ((prices[l.product_id] ?? 0) - Number(prods[l.product_id].wholesale)) * l.qty, 0);
+    const delivery = Number(settings?.delivery_charge ?? 0);
     const payload = {
       partner: me?.name ?? "",
       partner_mobile: me?.mobile ?? "",
-      customer: cName,
-      mobile: cMobile,
-      address: cAddr,
-      note: cNote,
-      items: lines
-        .filter((l) => l.product_id && prodMap[l.product_id])
-        .map((l) => ({ name: productTitle(prodMap[l.product_id]), variant: l.variant.trim(), qty: Math.floor(Number(l.qty) || 0), sell: myMap[l.product_id] ?? 0 })),
-      subtotal: calc.sub,
-      delivery: Number(settings?.delivery_charge ?? 0),
-      total: calc.total,
-      profit: calc.profit
+      customer: cust.name,
+      mobile: cust.mobile,
+      address: cust.address,
+      note: cust.note,
+      items: valid.map((l) => ({ name: productTitle(prods[l.product_id]), variant: l.variant, qty: l.qty, sell: prices[l.product_id] ?? 0 })),
+      subtotal: sub,
+      delivery,
+      total: sub + delivery,
+      profit
     };
-    const ok = await run(() => dsRpc("ds_place_order", { p_items: items, p_name: cName, p_mobile: cMobile, p_address: cAddr, p_note: cNote }), "অর্ডার জমা হয়েছে");
+    const ok = await run(() => dsRpc("ds_place_order", { p_items: items, p_name: cust.name, p_mobile: cust.mobile, p_address: cust.address, p_note: cust.note }), "অর্ডার জমা হয়েছে");
     if (ok) {
-      void notifyDsOrder(payload); // Google Sheet + Telegram (Apps Script)
-      setLines([{ product_id: "", qty: "1", variant: "" }]);
-      setCName("");
-      setCMobile("");
-      setCAddr("");
-      setCNote("");
-      setTab("orders");
+      void notifyDsOrder(payload);
+      setLines([]);
+      setCust(EMPTY);
+      go("orders");
     }
   }
 
-  async function addFromSheet(p: DsProduct, sell: number, qty: number, variant: string) {
-    const ok = await run(() => dsRpc("ds_set_my_product", { p_product: p.product_id, p_sell: sell }), "অর্ডার তালিকায় যোগ হয়েছে");
-    if (ok) {
-      setLines((prev) => {
-        const line: Line = { product_id: p.product_id, qty: String(qty), variant };
-        const empty = prev.findIndex((l) => !l.product_id);
-        return empty >= 0 ? prev.map((l, i) => (i === empty ? line : l)) : [...prev, line];
-      });
-      setSheet(null);
-      setTab("order");
-    }
-  }
-
-  async function doLogin() {
-    if (!isValidBangladeshiMobile(lm)) return showToast("সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন", "error");
-    if (lp.length < 4) return showToast("পাসওয়ার্ড দিন", "error");
-    setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: mobileToInternalEmail(lm), password: lp });
-    setBusy(false);
-    if (error) return showToast("মোবাইল নম্বর বা পাসওয়ার্ড ভুল হয়েছে", "error");
-    showToast("লগইন সফল", "success");
+  async function logout() {
+    await signOut();
+    setLines([]);
     await load();
+    go("home");
   }
 
   if (!ready) return <div className="p-8 text-center text-sm text-slate-500">লোড হচ্ছে…</div>;
 
-  const hero = (status: string) => (
-    <div className="mb-6 rounded-3xl bg-gradient-to-r from-slate-950 via-slate-800 to-emerald-800 p-6 text-white sm:p-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">
-            <BadgeCheck size={14} /> DROPSHIPPER
-          </div>
-          <h1 className="text-2xl font-extrabold sm:text-3xl">Dropshipper Panel</h1>
-          <p className="mt-2 max-w-xl text-sm text-white/75">J H Online SHOP-এর পণ্য নিজের দামে বিক্রি করুন, অর্ডার ট্র্যাক করুন এবং লাভ তুলুন।</p>
-        </div>
-        <div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-3">
-          <p className="text-xs text-white/70">Account status</p>
-          <p className="mt-1 font-bold text-amber-200">{status}</p>
-          {me?.status === "Approved" && <p className="mt-1 text-xs text-white/70">আপনার কোড: <b className="text-white">{me.code}</b></p>}
-        </div>
-      </div>
-    </div>
+  const approved = !!me && me.status === "Approved";
+  const menuItems = (
+    <>
+      {approved && <button type="button" onClick={() => go("balance")}>💰 ব্যালেন্স · {tk(me!.balance)}</button>}
+      {approved && <button type="button" onClick={() => go("mine")}>🏷️ আমার প্রোডাক্ট</button>}
+      {approved && <button type="button" onClick={() => go("resellers")}>👥 আমার রিসেলার</button>}
+      {logged && <button type="button" onClick={() => void logout()}>লগআউট</button>}
+      <button type="button" onClick={() => navigate("/")}>🛍️ মূল শপে যান</button>
+      <button type="button" onClick={() => setTheme(getTheme() === "dark" ? "light" : "dark")}>থিম বদলান (লাইট/ডার্ক)</button>
+    </>
   );
 
-  const wrap = (c: React.ReactNode) => <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">{c}</div>;
+  const shell = (nav: NavItem[], body: React.ReactNode, right?: React.ReactNode) => (
+    <Shell nav={nav} active={["product", "top", "favs"].includes(view) ? "products" : view} onNav={(k) => go(k)} menu={menuItems} menuOpen={menu} onMenu={() => setMenu(!menu)} right={right}>
+      {view !== "home" && logged && approved && (
+        <button type="button" className="btn o s" style={{ marginBottom: 10 }} onClick={() => go("home")}>← হোম</button>
+      )}
+      {body}
+    </Shell>
+  );
 
-  if (!logged) {
-    return wrap(
-      <>
-        {hero("লগইন দরকার")}
-        <div className={box + " max-w-md"}>
-          <h2 className="mb-3 text-lg font-bold">লগইন</h2>
-          <form onSubmit={(e) => { e.preventDefault(); void doLogin(); }} className="space-y-3">
-            <input className={inp} type="tel" inputMode="numeric" autoComplete="username" placeholder="মোবাইল নম্বর (01XXXXXXXXX)" value={lm} onChange={(e) => setLm(e.target.value)} />
-            <div className="flex gap-2">
-              <input className={inp} type={showPw ? "text" : "password"} autoComplete="current-password" placeholder="পাসওয়ার্ড" value={lp} onChange={(e) => setLp(e.target.value)} />
-              <button type="button" className={btnL} onClick={() => setShowPw(!showPw)}>{showPw ? "লুকান" : "দেখান"}</button>
+  if (!logged)
+    return shell(
+      GUEST_NAV,
+      <DsGuest view={view} go={go} onAuthed={async () => { await refreshCustomer(); await load(); }} />
+    );
+
+  if (!me)
+    return shell(
+      USER_NAV,
+      <div className="card">
+        <h2>ড্রপশিপার হওয়ার আবেদন</h2>
+        <p className="mut">অ্যাডমিন অনুমোদন দিলে পুরো প্যানেল খুলবে।</p>
+        <KycForm kind="dropship" busy={busy} inpClass="" btnClass="btn" ghostClass="btn o" onError={(m) => showToast(m, "error")} onSubmit={(k) => run(() => dsRpc("ds_apply2", { p: k }), "আবেদন জমা হয়েছে")} />
+      </div>
+    );
+
+  if (!approved)
+    return shell(
+      USER_NAV,
+      <div className="card" style={{ textAlign: "center" }}>
+        <div style={{ fontSize: 54 }}>{me.status === "Pending" ? "⏳" : "⛔"}</div>
+        <h2>
+          {me.status === "Pending" ? "আপনার অ্যাকাউন্ট রিভিউতে আছে" : me.status === "Suspended" ? "অ্যাকাউন্ট সাময়িক বন্ধ" : "আবেদন গ্রহণ করা হয়নি"}
+        </h2>
+        <p className="mut">{me.status === "Pending" ? "অ্যাডমিন অনুমোদন দিলে পূর্ণ প্যানেল খুলবে।" : me.reject_reason || "অ্যাডমিনের সাথে যোগাযোগ করুন।"}</p>
+      </div>
+    );
+
+  const list = (mode: "products" | "top" | "favs") => (
+    <DsList key={mode} mode={mode} products={products} orders={orders} favs={favs} autoFocus={arg === "focus"} onOpen={(id) => go("product", id)} onShare={(p) => void share(p)} onFav={toggleFav} />
+  );
+
+  let body: React.ReactNode;
+  if (view === "products" || view === "top" || view === "favs") body = list(view);
+  else if (view === "product" && prods[arg]) {
+    const p = prods[arg];
+    body = (
+      <DsProductView
+        key={arg}
+        p={p}
+        mySell={prices[arg]}
+        fav={favs.includes(arg)}
+        busy={busy}
+        onFav={() => toggleFav(arg)}
+        onShare={() => void share(p)}
+        onSave={(sell) => void savePrice(arg, sell, "দাম সংরক্ষিত")}
+        onAdd={(sell, qty, variant, checkout) => void addLine(p, sell, qty, variant, checkout)}
+      />
+    );
+  } else if (view === "cart")
+    body = <DsCart lines={lines} prods={prods} prices={prices} settings={settings} busy={busy} cust={cust} setCust={setCust} onRemove={(i) => setLines(lines.filter((_, j) => j !== i))} onMore={() => go("products")} onSubmit={() => void submitOrder()} />;
+  else if (view === "orders") body = <DsOrders key={arg} orders={orders} initial={arg} />;
+  else if (view === "dash") body = <DsDash orders={orders} />;
+  else if (view === "balance")
+    body = <DsBalance balance={me.balance} orders={orders} wds={wds} ledger={ledger} settings={settings} busy={busy} onWithdraw={(m, a, amt) => run(() => dsRpc("ds_request_withdrawal", { p_method: m, p_account: a, p_amount: amt }), "অনুরোধ জমা হয়েছে")} />;
+  else if (view === "resellers") body = <DsResellers />;
+  else if (view === "mine") {
+    const own = products.filter((p) => prices[p.product_id] != null);
+    body = (
+      <div className="card">
+        <h2>আমার প্রোডাক্ট</h2>
+        {!own.length && <p className="mut">এখনও কোনো পণ্য যোগ করেননি।</p>}
+        {own.map((p) => (
+          <div key={p.product_id} className="item">
+            <div style={{ width: 64, float: "right" }}><Img p={p} /></div>
+            <b>{productTitle(p)}</b>
+            <p>বিক্রয় {tk(prices[p.product_id])} · লাভ {tk(prices[p.product_id] - Number(p.wholesale))}</p>
+            <div className="row">
+              <button type="button" className="btn s" onClick={() => go("product", p.product_id)}>অর্ডার / দাম</button>
+              <button type="button" className="btn o s" onClick={() => void share(p)}>লিংক কপি</button>
+              <button type="button" className="btn r s" disabled={busy} onClick={() => void savePrice(p.product_id, null, "সরানো হয়েছে")}>সরান</button>
             </div>
-            <button type="submit" disabled={busy} className={btnG + " w-full"}>পাসওয়ার্ড দিয়ে লগইন</button>
-          </form>
-          <p className="mt-4 text-center text-sm text-slate-600">
-            নতুন? <Link to="/account" className="font-bold text-emerald-700">রেজিস্ট্রেশন</Link> · পাসওয়ার্ড ভুলে গেলে <Link to="/account" className="font-bold text-emerald-700">OTP দিয়ে ঢুকুন</Link>
-          </p>
-        </div>
-      </>
+          </div>
+        ))}
+      </div>
     );
-  }
-
-  if (!me) {
-    return wrap(
-      <>
-        {hero("আবেদন করুন")}
-        <div className={box + " max-w-md"}>
-          <h2 className="mb-1 text-lg font-bold">ড্রপশিপার হওয়ার আবেদন</h2>
-          <p className="mb-4 text-xs text-slate-500">অ্যাডমিন অনুমোদন দিলে পণ্য যোগ করা, শেয়ার লিংক ও অর্ডার দেওয়া চালু হবে।</p>
-          <KycForm
-            kind="dropship"
-            busy={busy}
-            inpClass={inp}
-            btnClass={btnG}
-            ghostClass={btnL}
-            onError={(m) => showToast(m, "error")}
-            onSubmit={(k) => run(() => dsRpc("ds_apply2", { p: k }), "আবেদন জমা হয়েছে")}
-          />
-        </div>
-      </>
+  } else if (view === "inbox")
+    body = (
+      <div className="card">
+        <h2>ইনবক্স</h2>
+        {settings?.notice && <div className="item">📢 {settings.notice}</div>}
+        {orders.slice(0, 20).map((o) => (
+          <div key={o.id} className="item">🔔 {o.order_no}: {DS_STATUS_BN[o.status]}{o.admin_note ? ` · ${o.admin_note}` : ""}</div>
+        ))}
+        {!settings?.notice && !orders.length && <p className="mut">কোনো বার্তা নেই।</p>}
+      </div>
     );
-  }
-
-  if (me.status !== "Approved") {
-    return wrap(
-      <>
-        {hero(me.status === "Pending" ? "অনুমোদনের অপেক্ষায়" : me.status === "Suspended" ? "সাময়িক বন্ধ" : "গ্রহণ করা হয়নি")}
-        <div className={box + " text-center text-sm text-slate-600"}>
-          {me.status === "Pending" && "আপনার আবেদন যাচাই চলছে। অনুমোদনের পর এখানে পণ্য ও অর্ডার দেখতে পাবেন।"}
-          {me.status === "Rejected" && "আপনার আবেদন গ্রহণ করা হয়নি। যোগাযোগ করুন।"}
-          {me.status === "Suspended" && "আপনার অ্যাকাউন্ট সাময়িক বন্ধ আছে। যোগাযোগ করুন।"}
-        </div>
-      </>
+  else if (view === "support")
+    body = (
+      <div className="card">
+        <h2>সাপোর্ট সেন্টার</h2>
+        {(social.phone || PHONE) && <p>হটলাইন: <a href={`tel:${social.phone || PHONE}`}><b>{social.phone || PHONE}</b></a></p>}
+        {WHATSAPP && <a className="btn g" href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noreferrer">WhatsApp করুন</a>}
+      </div>
     );
-  }
+  else body = <DsHome notice={settings?.notice ?? ""} orders={orders} social={social} go={go} />;
 
-  const stats = [
-    { label: "Total Orders", value: String(orders.length), icon: ShoppingBag },
-    { label: "Delivered Sales", value: tk(deliveredSales), icon: ChartNoAxesCombined },
-    { label: "Pending Profit", value: tk(pendingProfit), icon: Package },
-    { label: "Balance", value: tk(me.balance), icon: Wallet }
-  ];
-
-  return wrap(
+  return shell(
+    USER_NAV,
     <>
-      {hero("Approved")}
-      {settings?.notice && <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">📢 {settings.notice}</div>}
-      {settings && !settings.enabled && <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">ড্রপশিপিং এখন সাময়িক বন্ধ আছে। নতুন অর্ডার নেওয়া যাবে না।</div>}
-
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-              <Icon size={20} />
-            </div>
-            <p className="text-xs text-slate-500">{label}</p>
-            <p className="mt-1 text-xl font-extrabold text-slate-900">{value}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mb-5 flex gap-2 overflow-x-auto rounded-2xl bg-slate-100 p-1">
-        {TABS.map((t) => (
-          <button key={t.k} onClick={() => setTab(t.k)} className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-semibold transition ${tab === t.k ? "bg-white text-emerald-700 shadow-sm" : "text-slate-600 hover:bg-white/70"}`}>
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "products" && (
-        <>
-          <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">Product Marketplace</h2>
-              <p className="mt-1 text-sm text-slate-500">পাইকারি দামের ওপরে নিজের বিক্রয়মূল্য দিন। পার্থক্যটাই আপনার লাভ।</p>
-            </div>
-            <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 sm:w-72">
-              <Search size={17} className="text-slate-400" />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." className="w-full bg-transparent text-sm outline-none" />
-            </label>
-          </div>
-          {visible.length === 0 && <p className="py-8 text-center text-sm text-slate-500">এখনো কোনো পণ্য ড্রপশিপিংয়ে যোগ করা হয়নি।</p>}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {visible.map((p) => {
-              const img = productImage(p);
-              const cur = myMap[p.product_id];
-              const val = prices[p.product_id] ?? (cur != null ? String(cur) : "");
-              const num = Number(val);
-              const profit = num > 0 ? num - Number(p.wholesale) : null;
-              return (
-                <article key={p.product_id} className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
-                  <div className="h-44 bg-slate-100">{img ? <img src={img} alt={productTitle(p)} loading="lazy" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-slate-300"><Box size={36} /></div>}</div>
-                  <div className="p-4">
-                    <h3 className="min-h-10 text-sm font-bold text-slate-900">{productTitle(p)}</h3>
-                    <p className="mt-2 text-xs text-slate-500">পাইকারি দাম</p>
-                    <p className="text-lg font-extrabold">{tk(p.wholesale)}</p>
-                    {p.products?.current_price ? (
-                      <p className="mt-1 rounded-lg bg-slate-50 px-2 py-1.5 text-[11px] text-slate-600">
-                        সাইটে বিক্রি হচ্ছে <b>{tk(p.products.current_price)}</b>
-                        {p.products.old_price && Number(p.products.old_price) > Number(p.products.current_price) ? (
-                          <>
-                            {" "}
-                            (পূর্বের মূল্য <s>{tk(p.products.old_price)}</s>)
-                          </>
-                        ) : null}
-                        <br />
-                        আইডিয়ার জন্য। আপনি নিজের ইচ্ছামতো দামে বিক্রি করতে পারবেন।
-                      </p>
-                    ) : null}
-                    <label className="mt-2 block text-xs font-semibold text-slate-500">আপনার বিক্রয়মূল্য (৳)</label>
-                    <input className={inp + " mt-1"} type="number" inputMode="decimal" placeholder={`কমপক্ষে ${p.wholesale}`} value={val} onChange={(e) => setPrices({ ...prices, [p.product_id]: e.target.value })} />
-                    {profit !== null && <p className={`mt-1 text-xs font-bold ${profit < 0 ? "text-red-600" : "text-emerald-700"}`}>{profit < 0 ? "দাম পাইকারির চেয়ে কম" : `প্রতি পিসে লাভ ${tk(profit)}`}</p>}
-                    <button
-                      disabled={busy || !(num > 0)}
-                      onClick={() => run(() => dsRpc("ds_set_my_product", { p_product: p.product_id, p_sell: num }), cur != null ? "দাম বদলানো হয়েছে" : "My Products-এ যোগ হয়েছে")}
-                      className={`mt-3 w-full rounded-xl px-3 py-2.5 text-sm font-bold disabled:opacity-60 ${cur != null ? "bg-emerald-50 text-emerald-700" : "bg-emerald-600 text-white hover:bg-emerald-700"}`}
-                    >
-                      {cur != null ? "✓ যোগ করা আছে (দাম বদলান)" : "+ Add Product"}
-                    </button>
-                    <button onClick={() => setSheet(p)} className="mt-2 w-full rounded-xl border-2 border-orange-500 px-3 py-2.5 text-sm font-bold text-orange-600">বিস্তারিত ও অর্ডার</button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {sheet && (
-        <DsProductSheet
-          product={sheet}
-          currentSell={myMap[sheet.product_id]}
-          busy={busy}
-          onClose={() => setSheet(null)}
-          onShare={() => void share(sheet)}
-          onAdd={(sell, qty, variant) => void addFromSheet(sheet, sell, qty, variant)}
-        />
-      )}
-
-      {tab === "mine" && (
-        <section className={box}>
-          <h2 className="mb-4 text-xl font-bold">My Products</h2>
-          {myProducts.length === 0 ? (
-            <p className="text-sm text-slate-500">এখনও কোনো পণ্য যোগ করেননি। Products ট্যাব থেকে পণ্য ও দাম দিন।</p>
-          ) : (
-            myProducts.map((p) => (
-              <div key={p.product_id} className="flex flex-wrap items-center justify-between gap-2 border-b py-3 last:border-0">
-                <div className="min-w-0">
-                  <p className="font-semibold">{productTitle(p)}</p>
-                  <p className="text-sm text-slate-500">
-                    বিক্রয় {tk(myMap[p.product_id])} · লাভ <b className="text-emerald-700">{tk(myMap[p.product_id] - Number(p.wholesale))}</b>
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => share(p)} className={btnL + " flex items-center gap-1"}>
-                    <Share2 size={14} /> লিংক কপি
-                  </button>
-                  <button
-                    onClick={() => {
-                      setLines([{ product_id: p.product_id, qty: "1", variant: "" }]);
-                      setTab("order");
-                    }}
-                    className={btnL}
-                  >
-                    অর্ডার দিন
-                  </button>
-                  <button disabled={busy} onClick={() => run(() => dsRpc("ds_set_my_product", { p_product: p.product_id, p_sell: null }), "সরানো হয়েছে")} className={btnL + " text-red-600"}>
-                    সরান
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-          <p className="mt-4 text-xs text-slate-500">শেয়ার লিংক খুলে কাস্টমার নিজে নাম ঠিকানা দিয়ে অর্ডার করতে পারবে। অর্ডার আপনার নামে জমা হবে।</p>
-        </section>
-      )}
-
-      {tab === "order" && (
-        <section className={box}>
-          <h2 className="mb-1 text-xl font-bold">কাস্টমারের জন্য অর্ডার</h2>
-          <p className="mb-4 text-sm text-slate-500">ক্যাশ অন ডেলিভারি। কাস্টমারের কাছ থেকে আপনার বিক্রয়মূল্য ও ডেলিভারি চার্জ নেওয়া হবে।</p>
-          {myProducts.length === 0 ? (
-            <p className="text-sm text-slate-500">আগে Products ট্যাব থেকে পণ্য যোগ করুন।</p>
-          ) : (
-            <>
-              {lines.map((l, i) => (
-                <div key={i} className="mb-3 grid grid-cols-6 gap-2">
-                  <select className={inp + " col-span-6 sm:col-span-3"} value={l.product_id} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, product_id: e.target.value } : x)))}>
-                    <option value="">পণ্য বেছে নিন</option>
-                    {myProducts.map((p) => (
-                      <option key={p.product_id} value={p.product_id}>
-                        {productTitle(p)} — {tk(myMap[p.product_id])}
-                      </option>
-                    ))}
-                  </select>
-                  <input className={inp + " col-span-2 sm:col-span-1"} type="number" inputMode="numeric" min={1} max={50} placeholder="পরিমাণ" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
-                  <input className={inp + " col-span-3 sm:col-span-2"} placeholder="সাইজ/কালার" value={l.variant} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, variant: e.target.value } : x)))} />
-                  <button className="col-span-1 text-xs text-red-600 sm:col-span-0" onClick={() => setLines(lines.length > 1 ? lines.filter((_, j) => j !== i) : lines)}>
-                    ✕
-                  </button>
-                </div>
-              ))}
-              <button className={btnL + " mb-4"} onClick={() => setLines([...lines, { product_id: "", qty: "1", variant: "" }])}>
-                + আরেকটা পণ্য
-              </button>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <input className={inp} placeholder="কাস্টমারের নাম" value={cName} onChange={(e) => setCName(e.target.value)} />
-                <input className={inp} inputMode="numeric" maxLength={11} placeholder="কাস্টমারের মোবাইল" value={cMobile} onChange={(e) => setCMobile(e.target.value.replace(/\D/g, ""))} />
-              </div>
-              <textarea className={inp + " mt-2"} rows={2} placeholder="পুরো ঠিকানা (গ্রাম/এলাকা, থানা, জেলা)" value={cAddr} onChange={(e) => setCAddr(e.target.value)} />
-              <input className={inp + " mt-2"} placeholder="নোট (ঐচ্ছিক)" value={cNote} onChange={(e) => setCNote(e.target.value)} />
-              <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm">
-                <div className="flex justify-between"><span>পণ্যের দাম</span><b>{tk(calc.sub)}</b></div>
-                <div className="flex justify-between"><span>ডেলিভারি চার্জ</span><b>{tk(settings?.delivery_charge ?? 0)}</b></div>
-                <div className="flex justify-between border-t pt-1 mt-1"><span>কাস্টমার দেবে</span><b>{tk(calc.total)}</b></div>
-                <div className="flex justify-between text-emerald-700"><span>আপনার লাভ (ডেলিভারির পর)</span><b>{tk(calc.profit)}</b></div>
-              </div>
-              <button className={btnG + " mt-4 w-full"} disabled={busy || !settings?.enabled} onClick={submitOrder}>
-                অর্ডার জমা দিন
-              </button>
-            </>
-          )}
-        </section>
-      )}
-
-      {tab === "orders" && (
-        <section className={box}>
-          <h2 className="mb-4 text-xl font-bold">My Orders</h2>
-          {orders.length === 0 && <p className="text-sm text-slate-500">এখনো কোনো অর্ডার নেই।</p>}
-          {orders.map((o) => (
-            <div key={o.id} className="border-b py-3 text-sm last:border-0">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-bold">{o.order_no} <span className="text-xs font-normal text-slate-500">· {o.source === "link" ? "লিংক থেকে" : "আপনার দেওয়া"}</span></p>
-                  <p className="text-slate-600">{o.customer_name} · {o.customer_mobile}</p>
-                  <p className="text-xs text-slate-500">{fmtDT(o.created_at)}</p>
-                </div>
-                <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-bold ${statusClass(o.status)}`}>{DS_STATUS_BN[o.status]}</span>
-              </div>
-              <ul className="mt-2 text-xs text-slate-600">
-                {(o.ds_order_items ?? []).map((it) => (
-                  <li key={it.id}>
-                    {it.product_name}{it.variant_note ? ` (${it.variant_note})` : ""} × {it.qty} = {tk(it.sell * it.qty)}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-xs">
-                কাস্টমার দেবে <b>{tk(Number(o.subtotal) + Number(o.delivery_charge))}</b> · লাভ{" "}
-                <b className={o.status === "Delivered" ? "text-emerald-700" : "text-slate-700"}>{tk(o.profit)}</b>
-                {o.status === "Delivered" ? " (জমা হয়েছে)" : o.status === "Cancelled" || o.status === "Returned" ? " (পাবেন না)" : " (ডেলিভারির পর)"}
-              </p>
-              {o.admin_note && <p className="mt-1 text-xs text-slate-500">নোট: {o.admin_note}</p>}
-            </div>
-          ))}
-        </section>
-      )}
-
-      {tab === "resellers" && <DsResellers />}
-
-      {tab === "earn" && (
-        <>
-          <section className={box + " mb-4"}>
-            <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-emerald-50 p-3 text-emerald-700"><Wallet /></div>
-              <div>
-                <p className="text-sm text-slate-500">Available balance</p>
-                <p className="text-3xl font-extrabold">{tk(me.balance)}</p>
-              </div>
-            </div>
-            <h3 className="mb-2 mt-5 font-bold">টাকা তোলার অনুরোধ</h3>
-            <p className="mb-3 text-xs text-slate-500">সর্বনিম্ন {tk(settings?.min_withdraw ?? 0)}। অনুরোধ করলেই টাকা ব্যালেন্স থেকে আটকে যাবে। বাতিল হলে ফেরত আসবে।</p>
-            {settings?.withdraw_note && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">{settings.withdraw_note}</p>}
-            <div className="grid gap-2 sm:grid-cols-3">
-              <select className={inp} value={wMethod} onChange={(e) => setWMethod(e.target.value)}>
-                <option>bKash</option>
-                <option>Nagad</option>
-                <option>Rocket</option>
-              </select>
-              <input className={inp} inputMode="numeric" maxLength={11} placeholder="নম্বর 01XXXXXXXXX" value={wAcc} onChange={(e) => setWAcc(e.target.value.replace(/\D/g, ""))} />
-              <input className={inp} type="number" inputMode="decimal" placeholder="পরিমাণ ৳" value={wAmt} onChange={(e) => setWAmt(e.target.value)} />
-            </div>
-            <button
-              className={btnG + " mt-3"}
-              disabled={busy}
-              onClick={async () => {
-                const ok = await run(() => dsRpc("ds_request_withdrawal", { p_method: wMethod, p_account: wAcc, p_amount: Number(wAmt) }), "অনুরোধ জমা হয়েছে");
-                if (ok) {
-                  setWAcc("");
-                  setWAmt("");
-                }
-              }}
-            >
-              Request Withdrawal
-            </button>
-          </section>
-
-          <section className={box + " mb-4"}>
-            <h3 className="mb-2 font-bold">উত্তোলনের অনুরোধ</h3>
-            {wds.length === 0 && <p className="text-sm text-slate-500">নেই</p>}
-            {wds.map((w) => (
-              <div key={w.id} className="flex items-center justify-between gap-2 border-b py-2 text-sm last:border-0">
-                <span>
-                  W{w.id} · {w.method} {w.account}
-                  <br />
-                  <span className="text-xs text-slate-500">{tk(w.amount)} · {fmtDT(w.created_at)}{w.note ? ` · ${w.note}` : ""}</span>
-                </span>
-                <span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(w.status)}`}>{w.status}</span>
-              </div>
-            ))}
-          </section>
-
-          <section className={box}>
-            <h3 className="mb-2 font-bold">লেনদেনের খাতা</h3>
-            {ledger.length === 0 && <p className="text-sm text-slate-500">নেই</p>}
-            {ledger.map((l) => (
-              <div key={l.id} className="flex items-start justify-between gap-2 border-b py-2 text-sm last:border-0">
-                <span>
-                  <b>{l.type === "Profit" ? "লাভ জমা" : l.type === "Withdraw hold" ? "উত্তোলন (আটকানো)" : l.type === "Withdraw refund" ? "উত্তোলন ফেরত" : l.type}</b>
-                  <br />
-                  <span className="text-xs text-slate-500">{l.ref} {l.note} · {fmtDT(l.created_at)}</span>
-                </span>
-                <span className="text-right">
-                  <b className={l.amount < 0 ? "text-red-600" : "text-emerald-700"}>{l.amount < 0 ? "−" : "+"}{tk(Math.abs(l.amount))}</b>
-                  <br />
-                  <span className="text-xs text-slate-500">ব্যালেন্স {tk(l.balance_after)}</span>
-                </span>
-              </div>
-            ))}
-          </section>
-        </>
-      )}
-    </>
+      {settings && !settings.enabled && <div className="warn">ড্রপশিপিং এখন সাময়িক বন্ধ আছে। নতুন অর্ডার নেওয়া যাবে না।</div>}
+      {body}
+    </>,
+    <button type="button" className="pill" onClick={() => go("balance")}>৳ ব্যালেন্স</button>
   );
 }

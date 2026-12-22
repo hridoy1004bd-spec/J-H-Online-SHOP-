@@ -72,7 +72,7 @@ export default function Namaz() {
       {!times && !err && <div className="text-xs text-mute">লোড হচ্ছে…</div>}
       {times &&
         NAMES.map(([k, bn]) => (
-          <div key={k} className={`flex items-center justify-between rounded-xl px-3 py-3 mb-1.5 ${next === k ? "bg-[#2b4797] text-white" : "bg-teal-tint"}`}>
+          <div key={k} className={`flex items-center justify-between rounded-xl px-3 py-3 mb-1.5 ${next === k ? "bg-[#e5126f] text-white" : "bg-teal-tint"}`}>
             <span className="font-bold text-sm">
               {bn} {next === k && <span className="text-[10px] opacity-90">· পরবর্তী</span>}
             </span>

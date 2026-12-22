@@ -71,7 +71,7 @@ function HoldButton({ label, disabled, onDone }: { label: string; disabled: bool
   const noSel = { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", WebkitTapHighlightColor: "transparent", touchAction: "manipulation" } as React.CSSProperties;
   return (
     <div className="relative mt-6 -mx-4 select-none" style={noSel} translate="no">
-      <div className="bg-[#2b4797] pt-12 pb-4 text-center text-white font-extrabold text-sm" style={{ borderTopLeftRadius: "50% 38px", borderTopRightRadius: "50% 38px" }}>
+      <div className="bg-[#e5126f] pt-12 pb-4 text-center text-white font-extrabold text-sm" style={{ borderTopLeftRadius: "50% 38px", borderTopRightRadius: "50% 38px" }}>
         <div className="mt-8">{label}</div>
       </div>
       <button
@@ -91,9 +91,9 @@ function HoldButton({ label, disabled, onDone }: { label: string; disabled: bool
       >
         <svg className="absolute inset-0" viewBox="0 0 76 76" style={{ transform: "rotate(-90deg)" }}>
           <circle cx="38" cy="38" r={R} fill="none" stroke="#e5e7eb" strokeWidth="4" />
-          <circle cx="38" cy="38" r={R} fill="none" stroke="#2b4797" strokeWidth="4" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - p)} />
+          <circle cx="38" cy="38" r={R} fill="none" stroke="#e5126f" strokeWidth="4" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - p)} />
         </svg>
-        <Send size={28} className="text-[#2b4797] relative" style={{ transform: `scale(${1 + p * 0.15})` }} />
+        <Send size={28} className="text-[#e5126f] relative" style={{ transform: `scale(${1 + p * 0.15})` }} />
       </button>
     </div>
   );
@@ -268,7 +268,7 @@ export default function BdTopup({ bal, settings, enabled, packs, recharges, pinS
             <label className="text-xs font-bold text-mute block mb-1">Select Type</label>
             <div className="grid grid-cols-2 gap-2 mb-3">
               {(["Prepaid", "Postpaid"] as const).map((t) => (
-                <button key={t} onClick={() => setRtype(t)} className={`press rounded-xl py-3 text-sm font-bold border-2 ${rtype === t ? "bg-[#2b4797] text-white border-[#2b4797]" : "border-[#2b4797] text-[#2b4797] bg-white"}`}>
+                <button key={t} onClick={() => setRtype(t)} className={`press rounded-xl py-3 text-sm font-bold border-2 ${rtype === t ? "bg-[#e5126f] text-white border-[#e5126f]" : "border-[#e5126f] text-[#e5126f] bg-white"}`}>
                   {t}
                 </button>
               ))}

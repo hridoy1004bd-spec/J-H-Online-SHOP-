@@ -11,7 +11,7 @@ interface Props {
   onToast: (m: string, t?: "success" | "error") => void;
 }
 
-const BLUE = "#2b4797";
+const BLUE = "#e5126f";
 
 /** পিন/পাসওয়ার্ড ভুলে গেলে: তথ্য দিলে সুন্দর বার্তা তৈরি হয়, WhatsApp-এ অ্যাডমিনের কাছে যায় */
 export default function HelpRequest({ defaultName = "", defaultMobile = "", defaultStore = "", onBack, onToast }: Props) {
@@ -35,7 +35,7 @@ export default function HelpRequest({ defaultName = "", defaultMobile = "", defa
       <button className="press flex items-center gap-2 text-sm font-bold mb-3" style={{ color: BLUE }} onClick={onBack}>
         <ArrowLeft size={18} /> ফিরে যান
       </button>
-      <div className="rounded-3xl p-5 text-white mb-4" style={{ background: `linear-gradient(135deg, ${BLUE}, #3d62d6)` }}>
+      <div className="rounded-3xl p-5 text-white mb-4" style={{ background: `linear-gradient(135deg, ${BLUE}, #ff4d94)` }}>
         <div className="text-lg font-extrabold">সাহায্যের আবেদন</div>
         <div className="text-xs opacity-90 mt-1">পিন বা পাসওয়ার্ড ভুলে গেছেন? নিচের তথ্য দিন। একটি সুন্দর বার্তা তৈরি হবে, WhatsApp বাটনে চাপলেই অ্যাডমিনের কাছে চলে যাবে।</div>
       </div>

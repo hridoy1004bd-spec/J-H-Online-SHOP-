@@ -3,11 +3,11 @@ import { Lock } from "lucide-react";
 import { verifyPin, svcErr } from "../../services/resellerService";
 import { PinError, telErr, telRpc } from "../../services/telecomService";
 
-const BLUE = "#2b4797";
+const BLUE = "#e5126f";
 
 function Shell({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: `linear-gradient(180deg, ${BLUE} 0%, #3d62d6 46%, #f4f6fb 46%)` }}>
+    <div className="min-h-screen flex flex-col" style={{ background: `linear-gradient(180deg, ${BLUE} 0%, #ff4d94 46%, #f4f6fb 46%)` }}>
       <div className="px-6 pt-14 pb-8 text-white text-center">
         <div className="w-16 h-16 rounded-full bg-white/20 mx-auto flex items-center justify-center mb-3">
           <Lock size={28} />

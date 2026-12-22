@@ -42,7 +42,7 @@ function Pill({ s }: { s: string }) {
 function Step({ n, t }: { n: number; t: string }) {
   return (
     <div className="flex items-center gap-2 mb-2 mt-4">
-      <span className="w-6 h-6 rounded-lg bg-[#2b4797] text-white text-xs font-extrabold flex items-center justify-center">{n}</span>
+      <span className="w-6 h-6 rounded-lg bg-[#e5126f] text-white text-xs font-extrabold flex items-center justify-center">{n}</span>
       <span className="font-extrabold text-sm">{t}</span>
     </div>
   );
@@ -103,7 +103,7 @@ export default function MobileBanking({ bal, flat, pinSet, onChanged, onToast, o
         <Step n={1} t="Select Banking Method" />
         <div className="grid grid-cols-3 gap-2">
           {METHODS.map((m) => (
-            <button key={m.k} onClick={() => setMethod(m.k)} className={`press rounded-2xl py-3 flex flex-col items-center gap-1.5 border-2 ${method === m.k ? "border-[#2b4797] bg-[#2b4797]/5" : "border-border bg-white"}`}>
+            <button key={m.k} onClick={() => setMethod(m.k)} className={`press rounded-2xl py-3 flex flex-col items-center gap-1.5 border-2 ${method === m.k ? "border-[#e5126f] bg-[#e5126f]/5" : "border-border bg-white"}`}>
               <span className="w-11 h-11 rounded-xl text-white font-extrabold flex items-center justify-center" style={{ background: m.color }}>
                 {m.short}
               </span>
@@ -115,7 +115,7 @@ export default function MobileBanking({ bal, flat, pinSet, onChanged, onToast, o
         <Step n={2} t="Select Account Type" />
         <div className="grid grid-cols-2 gap-2">
           {(["Personal", "Agent"] as const).map((t) => (
-            <button key={t} onClick={() => setType(t)} className={`press rounded-xl py-3 text-sm font-bold border-2 ${type === t ? "bg-[#2b4797] text-white border-[#2b4797]" : "border-border bg-white"}`}>
+            <button key={t} onClick={() => setType(t)} className={`press rounded-xl py-3 text-sm font-bold border-2 ${type === t ? "bg-[#e5126f] text-white border-[#e5126f]" : "border-border bg-white"}`}>
               {t}
             </button>
           ))}
@@ -128,7 +128,7 @@ export default function MobileBanking({ bal, flat, pinSet, onChanged, onToast, o
         <input className="input mb-2" type="number" inputMode="decimal" placeholder="৳ 0.00" value={amt} onChange={(e) => setAmt(e.target.value)} />
         <div className="grid grid-cols-4 gap-2 mb-1">
           {CHIPS.map((c) => (
-            <button key={c} onClick={() => setAmt(c)} className="press rounded-lg border border-border bg-white py-2 text-sm font-bold text-[#2b4797]">
+            <button key={c} onClick={() => setAmt(c)} className="press rounded-lg border border-border bg-white py-2 text-sm font-bold text-[#e5126f]">
               {Number(c).toLocaleString("en-US")}
             </button>
           ))}
@@ -148,7 +148,7 @@ export default function MobileBanking({ bal, flat, pinSet, onChanged, onToast, o
             {showPin ? "লুকান" : "দেখুন"}
           </button>
         </div>
-        <button className="press w-full rounded-2xl bg-[#2b4797] text-white font-extrabold py-4 disabled:opacity-50" disabled={busy || !ready} onClick={submit}>
+        <button className="press w-full rounded-2xl bg-[#e5126f] text-white font-extrabold py-4 disabled:opacity-50" disabled={busy || !ready} onClick={submit}>
           {busy ? "অপেক্ষা করুন…" : "Submit Request →"}
         </button>
         <div className="text-[11px] text-mute mt-2">অ্যাডমিন নম্বরে টাকা পাঠিয়ে সম্পন্ন করবে। ব্যর্থ হলে টাকা ফেরত যাবে।</div>

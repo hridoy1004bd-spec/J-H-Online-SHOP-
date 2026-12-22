@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Banknote, Clock, Copy, CreditCard, Eye, EyeOff, FileText, Gift, Home as HomeIcon, KeyRound, Landmark, LucideIcon, LogOut, Menu, Moon, Percent, Receipt, ShieldCheck, ShoppingBag, Smartphone, Sparkles, Ticket, UserPlus, Users2, Wallet, Wifi, Lock } from "lucide-react";
+import { ArrowLeft, Banknote, Bell, Clock, Copy, CreditCard, Eye, EyeOff, FileText, Gift, Headphones, Home as HomeIcon, KeyRound, Landmark, LucideIcon, LogOut, Menu, Moon, Percent, Receipt, Smartphone, Sparkles, ShoppingBag, UserPlus, Users2, User as UserIcon, Wallet, Wifi, Lock, ChevronDown } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { useToast } from "../../contexts/ToastContext";
 import TelecomReceipt, { ReceiptData } from "../../components/TelecomReceipt";
@@ -14,6 +14,9 @@ import ServiceRequest from "../../components/reseller/ServiceRequest";
 import Namaz from "../../components/reseller/Namaz";
 import { AddUser, MyUsers, MyRates } from "../../components/reseller/TeamUsers";
 import { isUnlocked, setUnlocked as persistUnlock } from "../../services/resellerService";
+import { TelBanner, TelTile, loadCatalog, productMatches } from "../../services/telecomCatalogService";
+import { tileIcon } from "../../components/reseller/tileIcons";
+import { RESELLER_CSS } from "../../styles/resellerTheme";
 import { kycErr } from "../../services/kycService";
 import { bdErr, parseBankSms, smsKey, uploadProof } from "../../services/bdService";
 import { BankAccount } from "../../services/saudiService";
@@ -46,27 +49,68 @@ import {
 type View = "home" | "deposit" | "shop" | "recharge" | "mb" | "saudi" | "history" | "ledger" | "pin" | "mdrive" | "edrive" | "bill" | "namaz" | "adduser" | "myusers" | "rates";
 
 type Need = "cards" | "req" | "top";
-const TILES: { k: View; icon: LucideIcon; label: string; cat?: string; tab?: "topup" | "drive"; need?: Need }[] = [
-  { k: "deposit", icon: Wallet, label: "Add Money" },
-  { k: "recharge", icon: Smartphone, label: "Topup", tab: "topup" },
-  { k: "recharge", icon: Wifi, label: "Drive offer", tab: "drive" },
-  { k: "mdrive", icon: Gift, label: "Manual drive", need: "req" },
-  { k: "edrive", icon: Sparkles, label: "E Drive", need: "req" },
-  { k: "mb", icon: Landmark, label: "M.Banking" },
-  { k: "shop", icon: Ticket, label: "Calling card", cat: "call", need: "cards" },
-  { k: "shop", icon: ShieldCheck, label: "VPN cards", cat: "vpn", need: "cards" },
-  { k: "adduser", icon: UserPlus, label: "Add User", need: "top" },
-  { k: "myusers", icon: Users2, label: "My Users", need: "top" },
-  { k: "bill", icon: FileText, label: "Bill Payment", need: "req" },
-  { k: "namaz", icon: Moon, label: "Namaz" },
-  { k: "saudi", icon: Banknote, label: "Saudi Voucher" },
-  { k: "shop", icon: CreditCard, label: "Global card", cat: "global", need: "cards" },
-  { k: "shop", icon: ShoppingBag, label: "Products", need: "cards" },
-  { k: "history", icon: Receipt, label: "My Card" },
-  { k: "ledger", icon: Clock, label: "Ledger" },
-  { k: "rates", icon: Percent, label: "My Commission" },
-  { k: "pin", icon: KeyRound, label: "PIN" }
+interface Tile {
+  k: View;
+  icon: LucideIcon;
+  label: string;
+  color: string;
+  cat?: string;
+  tab?: "topup" | "drive";
+  need?: Need;
+  url?: string;
+}
+/** স্থায়ী টাইল (আগে) */
+const TILES_A: Tile[] = [
+  { k: "deposit", icon: Wallet, label: "Add Money", color: "#7c3aed" },
+  { k: "recharge", icon: Smartphone, label: "Topup", color: "#16a34a", tab: "topup" },
+  { k: "recharge", icon: Wifi, label: "Drive offer", color: "#0ea5e9", tab: "drive" },
+  { k: "mdrive", icon: Gift, label: "Manual drive", color: "#ec4899", need: "req" },
+  { k: "edrive", icon: Sparkles, label: "E Drive", color: "#f59e0b", need: "req" },
+  { k: "mb", icon: Landmark, label: "M.Banking", color: "#e5126f" }
 ];
+/** স্থায়ী টাইল (অ্যাডমিনের যোগ করা কার্ড-টাইলের পরে) */
+const TILES_B: Tile[] = [
+  { k: "adduser", icon: UserPlus, label: "Add User", color: "#06b6d4", need: "top" },
+  { k: "myusers", icon: Users2, label: "My Users", color: "#4f46e5", need: "top" },
+  { k: "bill", icon: FileText, label: "Bill Payment", color: "#f59e0b", need: "req" },
+  { k: "namaz", icon: Moon, label: "Namaz", color: "#14b8a6" },
+  { k: "saudi", icon: Banknote, label: "Saudi Voucher", color: "#16a34a" },
+  { k: "shop", icon: ShoppingBag, label: "Products", color: "#f97316", need: "cards" },
+  { k: "history", icon: Receipt, label: "My Card", color: "#64748b" },
+  { k: "ledger", icon: Clock, label: "Ledger", color: "#0ea5e9" },
+  { k: "rates", icon: Percent, label: "My Commission", color: "#ec4899" },
+  { k: "pin", icon: KeyRound, label: "PIN", color: "#ef4444" }
+];
+const OP_COLORS: Record<string, string> = { Grameenphone: "#0ea5e9", Robi: "#e11d48", Banglalink: "#f97316", Airtel: "#dc2626", Teletalk: "#14b8a6" };
+
+/** হোমের ব্যানার স্লাইডার */
+function BannerSlider({ items, onGo }: { items: TelBanner[]; onGo: (v: string) => void }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (items.length < 2) return;
+    const t = setInterval(() => setI((x) => (x + 1) % items.length), 4200);
+    return () => clearInterval(t);
+  }, [items.length]);
+  if (!items.length) return null;
+  return (
+    <div className="slider">
+      {items.map((b, k) => (
+        <div key={b.id} className={`sl ${k === i % items.length ? "on" : ""}`} style={{ background: `linear-gradient(135deg,${b.bg1},${b.bg2})` }} onClick={() => b.go_view !== "none" && onGo(b.go_view)}>
+          <h3>{b.title}</h3>
+          <p>{b.subtitle}</p>
+          {b.button_text && <span className="bt">{b.button_text}</span>}
+        </div>
+      ))}
+      {items.length > 1 && (
+        <div className="dots">
+          {items.map((b, k) => (
+            <i key={b.id} className={k === i % items.length ? "on" : ""} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const card = "bg-white border border-border rounded-2xl p-4 mb-3";
 const btn = "press bg-teal text-white font-bold text-sm px-4 py-2.5 rounded-xl disabled:opacity-60";
@@ -200,6 +244,8 @@ export default function TelecomReseller() {
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [tiles, setTiles] = useState<TelTile[]>([]);
+  const [banners, setBanners] = useState<TelBanner[]>([]);
   const navigate = useNavigate();
 
   // আবেদন ফর্ম
@@ -258,6 +304,9 @@ export default function TelecomReseller() {
       setPays((pm.data ?? []) as TelPayMethod[]);
       setBanks((bk.data ?? []) as BankAccount[]);
       setPinSet(ps.error ? null : Boolean(ps.data));
+      const cg = await loadCatalog();
+      setTiles(cg.tiles);
+      setBanners(cg.banners);
     }
     setReady(true);
   }, []);
@@ -284,15 +333,7 @@ export default function TelecomReseller() {
   const toast = (m: string, t: "success" | "error" = "success") => showToast(m, t);
 
   const shopCats = useMemo(() => Array.from(new Set(products.map((p) => (p.category ?? "").trim()).filter(Boolean))), [products]);
-  const shownProducts = useMemo(() => {
-    if (shopCat === "all") return products;
-    if (shopCat === "global") return products.filter((p) => /dollar|global|usd/i.test(`${p.category ?? ""} ${p.name}`));
-    if (shopCat === "call" || shopCat === "vpn") {
-      const key = shopCat === "call" ? "call" : "vpn";
-      return products.filter((p) => `${p.category ?? ""} ${p.name}`.toLowerCase().includes(key));
-    }
-    return products.filter((p) => (p.category ?? "").trim() === shopCat);
-  }, [products, shopCat]);
+  const shownProducts = useMemo(() => products.filter((p) => productMatches(p, shopCat)), [products, shopCat]);
 
   function orderReceipt(o: TelOrder): ReceiptData {
     return {
@@ -421,7 +462,8 @@ export default function TelecomReseller() {
 
   if (!logged) {
     return (
-      <div className="min-h-screen flex flex-col" style={{ background: "linear-gradient(180deg,#2b4797 0%,#3d62d6 46%,#f4f6fb 46%)" }}>
+      <div className="jhr min-h-screen flex flex-col" style={{ background: "linear-gradient(180deg,#e5126f 0%,#ff4d94 46%,#f4f5fa 46%)" }}>
+        <style>{RESELLER_CSS}</style>
         <div className="px-6 pt-14 pb-8 text-white text-center">
           <div className="w-16 h-16 rounded-full bg-white/20 mx-auto flex items-center justify-center mb-3">
             <Lock size={28} />
@@ -431,10 +473,10 @@ export default function TelecomReseller() {
         </div>
         <div className="px-4 max-w-md w-full mx-auto">
           <div className="bg-white rounded-3xl p-5 shadow-lg text-center">
-            <Link to="/account" className="press block rounded-2xl text-white font-extrabold py-3.5" style={{ background: "#2b4797" }}>
+            <Link to="/account" className="press block rounded-2xl text-white font-extrabold py-3.5" style={{ background: "#e5126f" }}>
               লগইন করুন
             </Link>
-            <button className="press w-full text-sm font-bold mt-4" style={{ color: "#2b4797" }} onClick={() => setHelpOpen(true)}>
+            <button className="press w-full text-sm font-bold mt-4" style={{ color: "#e5126f" }} onClick={() => setHelpOpen(true)}>
               পাসওয়ার্ড / পিন ভুলে গেছেন? অ্যাডমিনকে জানান
             </button>
           </div>
@@ -445,7 +487,8 @@ export default function TelecomReseller() {
 
   if (!me) {
     return (
-      <div className="px-4 pt-4 pb-6">
+      <div className="jhr min-h-screen px-4 pt-4 pb-6">
+        <style>{RESELLER_CSS}</style>
         {header}
         <div className={card}>
           <div className="font-extrabold text-sm mb-1">রিসেলার হওয়ার আবেদন</div>
@@ -466,7 +509,8 @@ export default function TelecomReseller() {
 
   if (me.status !== "Approved") {
     return (
-      <div className="px-4 pt-4 pb-6">
+      <div className="jhr min-h-screen px-4 pt-4 pb-6">
+        <style>{RESELLER_CSS}</style>
         {header}
         <div className={card + " text-center"}>
           <div className="mb-2">
@@ -492,50 +536,114 @@ export default function TelecomReseller() {
   if (pinSet === true && !unlocked) return <LockScreen name={me.name} onUnlock={() => { persistUnlock(me.user_id, true); setUnlockedS(true); }} onHelp={() => setHelpOpen(true)} onLogout={logout} />;
 
   const permOf = me.perm as Record<string, boolean | undefined>;
-  const visTiles = TILES.filter((t) => (t.need === "cards" ? permOf.Cards !== false : t.need === "req" ? permOf.Requests !== false : t.need === "top" ? !me.parent_id : true));
-  const shownTiles = more ? visTiles : visTiles.slice(0, 12);
-  const topBar = (
-    <div className={`text-white relative ${view === "home" ? "pb-14" : "pb-3"}`} style={{ background: "linear-gradient(135deg,#2b4797,#3d62d6)" }}>
-      <div className="px-4 pt-5 pb-1 flex items-center gap-3">
-        {view !== "home" ? (
-          <button className="press w-10 h-10 rounded-full bg-white/15 flex items-center justify-center" onClick={() => setView("home")} aria-label="পেছনে">
-            <ArrowLeft size={18} />
-          </button>
-        ) : (
-          <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center font-extrabold">{me.name.slice(0, 1).toUpperCase()}</div>
-        )}
-        <div className="flex-1 min-w-0">
-          <div className="font-extrabold truncate">{view === "home" ? me.name : titleOf[view]}</div>
-          <div className="text-[11px] opacity-85 truncate">J H Telecom{me.parent_id ? " · ইউজার" : ""}</div>
-        </div>
-        <button className="press p-2" onClick={() => setHide(!hide)} aria-label="ব্যালেন্স দেখা/লুকানো">
-          {hide ? <EyeOff size={19} /> : <Eye size={19} />}
-        </button>
-        <button className="press p-2" onClick={() => setMenu(!menu)} aria-label="মেনু">
-          <Menu size={21} />
-        </button>
-      </div>
-      {menu && (
-        <div className="absolute right-3 top-16 z-30 bg-white text-ink rounded-2xl shadow-xl border border-border w-60 overflow-hidden text-sm font-semibold">
-          {[
-            { l: "🔒 এখনই লক করুন", f: () => { persistUnlock(me.user_id, false); setUnlockedS(false); } },
-            { l: "🔐 পিন বদলান", f: () => setView("pin") },
-            { l: "📊 আমার কমিশন", f: () => setView("rates") },
-            { l: "💬 অ্যাডমিনের সাথে যোগাযোগ", f: () => setHelpOpen(true) },
-            { l: "↩ লগআউট", f: logout }
-          ].map((m) => (
-            <button key={m.l} className="press w-full text-left px-4 py-3 border-b border-border last:border-0" onClick={() => { setMenu(false); m.f(); }}>
-              {m.l}
+  const dyn: Tile[] = tiles.map((t) => ({
+    k: (t.kind === "shop" ? "shop" : "home") as View,
+    icon: tileIcon(t.icon),
+    label: t.label,
+    color: t.color,
+    cat: t.kind === "shop" ? t.category : undefined,
+    url: t.kind === "link" ? t.url : undefined,
+    need: t.need_cards ? ("cards" as Need) : undefined
+  }));
+  const ALL_TILES = [...TILES_A, ...dyn, ...TILES_B];
+  const visTiles = ALL_TILES.filter((t) => (t.need === "cards" ? permOf.Cards !== false : t.need === "req" ? permOf.Requests !== false : t.need === "top" ? !me.parent_id : true));
+  const mainTiles = visTiles.slice(0, 8);
+  const extraTiles = visTiles.slice(8);
+  const openTile = (t: Tile) => {
+    if (t.url) {
+      const u = /^(https?:|tel:)/.test(t.url) ? t.url : /^\d{8,}$/.test(t.url) ? "https://wa.me/" + t.url : "https://" + t.url;
+      window.open(u, "_blank", "noopener");
+      return;
+    }
+    if (t.k === "shop") setShopCat(t.cat ?? "all");
+    if (t.k === "recharge") setRTab(t.tab ?? "topup");
+    setView(t.k);
+  };
+  const tileBtn = (t: Tile) => {
+    const Ic = t.icon;
+    return (
+      <button key={t.label} onClick={() => openTile(t)} className="fi">
+        <span className="ci" style={{ background: t.color + "24", color: t.color }}>
+          <Ic size={25} />
+        </span>
+        <span className="leading-tight">{t.label}</span>
+      </button>
+    );
+  };
+  const goBanner = (v: string) => {
+    if (v === "shop") setShopCat("all");
+    if (v === "recharge") setRTab("topup");
+    setView(v as View);
+  };
+  const noticeText = settings?.deposit_note?.trim() ? settings.deposit_note.split("\n")[0] : "স্বাগতম! J H Telecom: ডিপোজিট, রিচার্জ, সৌদি ভাউচার ও কার্ড এক জায়গায়";
+  const topBar =
+    view === "home" ? (
+      <div className="hero px-4 pt-5 pb-24">
+        <div className="flex items-center gap-3 relative z-10">
+          <div className="w-14 h-14 rounded-full bg-white flex items-center justify-center font-extrabold text-xl border-[3px] border-white/70" style={{ color: "#e5126f" }}>
+            {me.name.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-[17px] truncate">{me.name}</div>
+            <button className="balpill mt-1" onClick={() => setHide(!hide)} aria-label="ব্যালেন্স দেখা/লুকানো">
+              <span className="ic">
+                <Wallet size={14} />
+              </span>
+              <span>{hide ? "ট্যাপ করে ব্যালেন্স দেখুন" : money("BDT", bal.BDT)}</span>
             </button>
-          ))}
+            {!hide && bal.SAR > 0 && <div className="text-[11px] mt-1 opacity-90">SAR ব্যালেন্স: {money("SAR", bal.SAR)}</div>}
+          </div>
+          <button className="press w-11 h-11 rounded-full bg-white flex items-center justify-center shrink-0 shadow-md" style={{ color: "#e5126f" }} onClick={() => setHelpOpen(true)} aria-label="অ্যাডমিনের সাথে যোগাযোগ">
+            <Bell size={20} />
+          </button>
         </div>
-      )}
+      </div>
+    ) : (
+      <div className="topbar">
+        <div className="px-3 py-3 flex items-center gap-2">
+          <button className="press w-10 h-10 rounded-full flex items-center justify-center" onClick={() => setView("home")} aria-label="পেছনে">
+            <ArrowLeft size={22} />
+          </button>
+          <div className="flex-1 text-center font-extrabold text-lg truncate">{titleOf[view]}</div>
+          <button className="press w-10 h-10 rounded-full flex items-center justify-center" onClick={() => setHide(!hide)} aria-label="ব্যালেন্স দেখা/লুকানো">
+            {hide ? <EyeOff size={19} /> : <Eye size={19} />}
+          </button>
+        </div>
+        <div className="px-4 pb-3 text-center text-[12px] opacity-90">ব্যালেন্স: {hide ? "••••" : money("BDT", bal.BDT)}</div>
+      </div>
+    );
+  const menuSheet = menu && (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-end justify-center" onClick={() => setMenu(false)}>
+      <div className="bg-white w-full max-w-md rounded-t-3xl p-4 pb-8" onClick={(e) => e.stopPropagation()}>
+        <div className="w-10 h-1.5 bg-border rounded-full mx-auto mb-3" />
+        <div className="flex items-center gap-3 mb-3">
+          <div className="w-12 h-12 rounded-full flex items-center justify-center font-extrabold text-white text-lg" style={{ background: "linear-gradient(135deg,#e5126f,#ff4d94)" }}>
+            {me.name.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="font-extrabold truncate">{me.name}</div>
+            <div className="text-xs text-mute">{me.mobile}{me.parent_id ? " · ইউজার" : ""}</div>
+          </div>
+        </div>
+        {[
+          { l: "🔒 এখনই লক করুন", f: () => { persistUnlock(me.user_id, false); setUnlockedS(false); } },
+          { l: "🔐 পিন বদলান", f: () => setView("pin") },
+          { l: "📊 আমার কমিশন", f: () => setView("rates") },
+          { l: "💬 অ্যাডমিনের সাথে যোগাযোগ", f: () => setHelpOpen(true) },
+          { l: "↩ লগআউট", f: logout }
+        ].map((m) => (
+          <button key={m.l} className="press w-full text-left px-3 py-3.5 border-b border-border last:border-0 font-semibold text-sm" onClick={() => { setMenu(false); m.f(); }}>
+            {m.l}
+          </button>
+        ))}
+      </div>
     </div>
   );
-  const navItems: { v: View; label: string; icon: LucideIcon }[] = [
+  const navItems: { v: View | "profile"; label: string; icon: LucideIcon }[] = [
     { v: "home", label: "Home", icon: HomeIcon },
     { v: "ledger", label: "History", icon: Clock },
-    { v: "history", label: "My card", icon: CreditCard }
+    { v: "history", label: "My card", icon: CreditCard },
+    { v: "profile", label: "Profile", icon: UserIcon }
   ];
 
   const activePays = pays.filter((m) => me.perm?.[m.method as "bKash"]);
@@ -571,50 +679,61 @@ export default function TelecomReseller() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6fb] pb-28">
+    <div className="jhr min-h-screen pb-28">
+      <style>{RESELLER_CSS}</style>
       {topBar}
       <div className="px-4 pt-4">
       {view === "home" && (
         <>
-          <div className="-mt-12 mb-4 bg-white rounded-2xl shadow-md border border-border p-4 grid grid-cols-2 gap-3">
-            {(["BDT", "SAR"] as Cur[]).map((c) => (
-              <div key={c}>
-                <div className="text-[11px] font-bold text-mute">{c === "BDT" ? "Current Balance" : "SAR Balance"}</div>
-                <div className="text-xl font-extrabold text-ink">{hide ? "••••" : money(c, bal[c])}</div>
-              </div>
-            ))}
-          </div>
-          <div className="bg-teal-tint text-teal-dark rounded-full px-4 py-2.5 text-[12px] font-semibold mb-4 truncate">📢 {settings?.deposit_note?.trim() ? settings.deposit_note.split("\n")[0] : "J H Telecom: ডিপোজিট, রিচার্জ, সৌদি ভাউচার ও কার্ড এক জায়গায়"}</div>
-          <div className="text-center font-extrabold text-lg mb-3">Recharge, Drive &amp; more</div>
-          <div className="grid grid-cols-4 gap-x-1 gap-y-5 mb-2">
-            {shownTiles.map((t) => {
-              const Ic = t.icon;
-              return (
-                <button
-                  key={t.label}
-                  onClick={() => {
-                    if (t.k === "shop") setShopCat(t.cat ?? "all");
-                    if (t.k === "recharge") setRTab(t.tab ?? "topup");
-                    setView(t.k);
-                  }}
-                  className="press flex flex-col items-center gap-1.5"
-                >
-                  <Ic size={36} strokeWidth={1.5} color="#2b4797" />
-                  <span className="text-[11px] font-semibold text-ink leading-tight text-center">{t.label}</span>
+          <div className="featcard -mt-16 relative z-10">
+            <div className="grid grid-cols-4 gap-x-1 gap-y-4">{mainTiles.map(tileBtn)}</div>
+            {extraTiles.length > 0 && (
+              <>
+                {more && <div className="grid grid-cols-4 gap-x-1 gap-y-4 mt-4">{extraTiles.map(tileBtn)}</div>}
+                <button className="morebtn" onClick={() => setMore(!more)}>
+                  {more ? "কম দেখুন" : "আরো দেখুন"} <ChevronDown size={13} className="inline -mt-0.5" style={{ transform: more ? "rotate(180deg)" : undefined }} />
                 </button>
-              );
-            })}
+              </>
+            )}
           </div>
-          {visTiles.length > 12 && (
-            <button className="press block mx-auto mb-4 text-sm font-bold" style={{ color: "#2b4797" }} onClick={() => setMore(!more)}>
-              {more ? "See Less" : "See More"}
+          <div className="notice">
+            <span className="shrink-0">📢</span>
+            <div className="mq">
+              <span>{noticeText}</span>
+            </div>
+          </div>
+          <BannerSlider items={banners} onGo={goBanner} />
+          <div className="sectitle">কুইক ফিচারসমূহ</div>
+          <div className="row4">
+            <button className="ri" onClick={() => setView("deposit")}>
+              <span className="ci" style={{ background: "#7c3aed" }}><Wallet size={21} /></span>Add Money
             </button>
-          )}
-          <div className="rounded-2xl p-5 text-white mb-3 bg-gradient-to-br from-[#1c2f78] to-[#3d62d6]">
-            <div className="font-extrabold text-lg">J H Telecom</div>
-            <div className="text-xs opacity-85 mt-1">বাংলাদেশের সব সিম রিচার্জ · সৌদি ভাউচার · কলিং ও VPN কার্ড</div>
+            {waNum && (
+              <a className="ri" href={`https://wa.me/${waNum.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">
+                <span className="ci" style={{ background: "#16a34a" }}><Headphones size={21} /></span>WhatsApp
+              </a>
+            )}
+            <button className="ri" onClick={() => setView("history")}>
+              <span className="ci" style={{ background: "#64748b" }}><Receipt size={21} /></span>My Card
+            </button>
+            <button className="ri" onClick={() => setHelpOpen(true)}>
+              <span className="ci" style={{ background: "#f97316" }}><Headphones size={21} /></span>Help
+            </button>
           </div>
-          <div className={card}>
+          {permOf.Bangladesh !== false && (
+            <>
+              <div className="sectitle">অপারেটর <span className="text-mute text-sm font-medium">(Topup)</span></div>
+              <div className="row4">
+                {["Grameenphone", "Robi", "Banglalink", "Airtel", "Teletalk"].map((o) => (
+                  <button key={o} className="ri" onClick={() => { setRTab("topup"); setView("recharge"); }}>
+                    <span className="ci" style={{ background: OP_COLORS[o] }}>{o.charAt(0)}</span>
+                    {o}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <div className={card + " mt-5"}>
             <div className="font-extrabold text-sm mb-2">সাম্প্রতিক লেনদেন</div>
             {ledger.length === 0 ? (
               <div className="text-xs text-mute">কোনো লেনদেন নেই</div>
@@ -801,20 +920,17 @@ export default function TelecomReseller() {
 
       {view === "shop" && (
         <>
-          {(shopCats.length > 0 || shopCat !== "all") && (
-            <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2">
-              {[
-                { k: "all", l: "সব" },
-                { k: "call", l: "Calling Card" },
-                { k: "vpn", l: "VPN" },
-                ...shopCats.filter((c) => !/call|vpn/i.test(c)).map((c) => ({ k: c, l: c }))
-              ].map((c) => (
-                <button key={c.k} onClick={() => setShopCat(c.k)} className={`press shrink-0 px-3 py-1.5 rounded-full text-xs font-bold ${shopCat === c.k ? "bg-teal text-white" : "bg-teal-tint text-teal-dark"}`}>
-                  {c.l}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2">
+            {[
+              { k: "all", l: "সব" },
+              ...tiles.filter((t) => t.kind === "shop" && t.category).map((t) => ({ k: t.category, l: t.label })),
+              ...shopCats.filter((c) => !tiles.some((t) => t.kind === "shop" && t.category && productMatches({ category: c, name: "" }, t.category))).map((c) => ({ k: c, l: c }))
+            ].map((c) => (
+              <button key={c.k} onClick={() => setShopCat(c.k)} className={`press shrink-0 px-3 py-1.5 rounded-full text-xs font-bold ${shopCat === c.k ? "bg-teal text-white" : "bg-teal-tint text-teal-dark"}`}>
+                {c.l}
+              </button>
+            ))}
+          </div>
           {shownProducts.length === 0 && <div className="text-xs text-mute text-center py-6">এখন কোনো পণ্য নেই</div>}
           {shownProducts.map((p) => (
             <div key={p.id} className={card}>
@@ -995,14 +1111,15 @@ export default function TelecomReseller() {
       {receipt && <TelecomReceipt data={receipt} onClose={() => setReceipt(null)} onToast={toast} />}
       {pinAsk && <PinSheet title={pinAsk.title} lines={pinAsk.lines} label={pinAsk.label} onSubmit={pinAsk.run} onClose={() => setPinAsk(null)} />}
       </div>
-      <nav className="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-border flex justify-around pt-2 pb-5">
+      {menuSheet}
+      <nav className="rnav">
         {navItems.map((n) => {
           const Ic = n.icon;
-          const on = view === n.v;
+          const on = n.v === "profile" ? menu : view === n.v && !menu;
           return (
-            <button key={n.label} className="press flex flex-col items-center gap-0.5 px-6 py-1" style={{ color: on ? "#2b4797" : "#8a94a8" }} onClick={() => setView(n.v)}>
-              <Ic size={26} strokeWidth={on ? 2.2 : 1.7} />
-              <span className="text-[12px] font-bold">{n.label}</span>
+            <button key={n.label} onClick={() => (n.v === "profile" ? setMenu(true) : (setMenu(false), setView(n.v as View)))} className={on ? "on" : ""}>
+              <Ic size={23} strokeWidth={on ? 2.3 : 1.8} />
+              <span>{n.label}</span>
             </button>
           );
         })}

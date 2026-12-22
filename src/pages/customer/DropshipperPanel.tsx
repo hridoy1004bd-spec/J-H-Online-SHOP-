@@ -4,6 +4,10 @@ import { BadgeCheck, Box, ChartNoAxesCombined, Package, Search, Share2, Shopping
 import { supabase } from "../../lib/supabase";
 import KycForm from "../../components/KycForm";
 import DsResellers from "../../components/DsResellers";
+import DsProductSheet from "../../components/DsProductSheet";
+import { notifyDsOrder, extractOrderId } from "../../services/dsNotify";
+import { mobileToInternalEmail } from "../../services/otpService";
+import { isValidBangladeshiMobile } from "../../utils/validation";
 import { kycErr } from "../../services/kycService";
 import { useToast } from "../../contexts/ToastContext";
 import {
@@ -74,6 +78,10 @@ export default function DropshipperPanel() {
   const [wMethod, setWMethod] = useState("bKash");
   const [wAcc, setWAcc] = useState("");
   const [wAmt, setWAmt] = useState("");
+  const [sheet, setSheet] = useState<DsProduct | null>(null);
+  const [lm, setLm] = useState("");
+  const [lp, setLp] = useState("");
+  const [showPw, setShowPw] = useState(false);
 
   const load = useCallback(async () => {
     const {
@@ -173,11 +181,13 @@ export default function DropshipperPanel() {
     const items = lines
       .filter((l) => l.product_id)
       .map((l) => ({ product_id: l.product_id, qty: Math.floor(Number(l.qty) || 0), variant_note: l.variant.trim() }));
-    const ok = await run(
-      () => dsRpc("ds_place_order", { p_items: items, p_name: cName, p_mobile: cMobile, p_address: cAddr, p_note: cNote }),
-      "অর্ডার জমা হয়েছে"
-    );
+    let newId: number | string | null = null;
+    const ok = await run(async () => {
+      const r = await dsRpc("ds_place_order", { p_items: items, p_name: cName, p_mobile: cMobile, p_address: cAddr, p_note: cNote });
+      newId = extractOrderId(r);
+    }, "অর্ডার জমা হয়েছে");
     if (ok) {
+      void notifyDsOrder(newId); // Telegram + Google Sheet + WhatsApp (সার্ভার ফাংশন)
       setLines([{ product_id: "", qty: "1", variant: "" }]);
       setCName("");
       setCMobile("");
@@ -185,6 +195,30 @@ export default function DropshipperPanel() {
       setCNote("");
       setTab("orders");
     }
+  }
+
+  async function addFromSheet(p: DsProduct, sell: number, qty: number, variant: string) {
+    const ok = await run(() => dsRpc("ds_set_my_product", { p_product: p.product_id, p_sell: sell }), "অর্ডার তালিকায় যোগ হয়েছে");
+    if (ok) {
+      setLines((prev) => {
+        const line: Line = { product_id: p.product_id, qty: String(qty), variant };
+        const empty = prev.findIndex((l) => !l.product_id);
+        return empty >= 0 ? prev.map((l, i) => (i === empty ? line : l)) : [...prev, line];
+      });
+      setSheet(null);
+      setTab("order");
+    }
+  }
+
+  async function doLogin() {
+    if (!isValidBangladeshiMobile(lm)) return showToast("সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন", "error");
+    if (lp.length < 4) return showToast("পাসওয়ার্ড দিন", "error");
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithPassword({ email: mobileToInternalEmail(lm), password: lp });
+    setBusy(false);
+    if (error) return showToast("মোবাইল নম্বর বা পাসওয়ার্ড ভুল হয়েছে", "error");
+    showToast("লগইন সফল", "success");
+    await load();
   }
 
   if (!ready) return <div className="p-8 text-center text-sm text-slate-500">লোড হচ্ছে…</div>;
@@ -214,11 +248,19 @@ export default function DropshipperPanel() {
     return wrap(
       <>
         {hero("লগইন দরকার")}
-        <div className={box + " text-center"}>
-          <p className="mb-4 text-sm text-slate-600">ড্রপশিপার হতে আগে আপনার মোবাইল নম্বর দিয়ে লগইন করুন।</p>
-          <Link to="/account" className={btnG + " inline-block"}>
-            লগইন / নতুন অ্যাকাউন্ট
-          </Link>
+        <div className={box + " max-w-md"}>
+          <h2 className="mb-3 text-lg font-bold">লগইন</h2>
+          <form onSubmit={(e) => { e.preventDefault(); void doLogin(); }} className="space-y-3">
+            <input className={inp} type="tel" inputMode="numeric" autoComplete="username" placeholder="মোবাইল নম্বর (01XXXXXXXXX)" value={lm} onChange={(e) => setLm(e.target.value)} />
+            <div className="flex gap-2">
+              <input className={inp} type={showPw ? "text" : "password"} autoComplete="current-password" placeholder="পাসওয়ার্ড" value={lp} onChange={(e) => setLp(e.target.value)} />
+              <button type="button" className={btnL} onClick={() => setShowPw(!showPw)}>{showPw ? "লুকান" : "দেখান"}</button>
+            </div>
+            <button type="submit" disabled={busy} className={btnG + " w-full"}>পাসওয়ার্ড দিয়ে লগইন</button>
+          </form>
+          <p className="mt-4 text-center text-sm text-slate-600">
+            নতুন? <Link to="/account" className="font-bold text-emerald-700">রেজিস্ট্রেশন</Link> · পাসওয়ার্ড ভুলে গেলে <Link to="/account" className="font-bold text-emerald-700">OTP দিয়ে ঢুকুন</Link>
+          </p>
         </div>
       </>
     );
@@ -341,12 +383,24 @@ export default function DropshipperPanel() {
                     >
                       {cur != null ? "✓ যোগ করা আছে (দাম বদলান)" : "+ Add Product"}
                     </button>
+                    <button onClick={() => setSheet(p)} className="mt-2 w-full rounded-xl border-2 border-orange-500 px-3 py-2.5 text-sm font-bold text-orange-600">বিস্তারিত ও অর্ডার</button>
                   </div>
                 </article>
               );
             })}
           </div>
         </>
+      )}
+
+      {sheet && (
+        <DsProductSheet
+          product={sheet}
+          currentSell={myMap[sheet.product_id]}
+          busy={busy}
+          onClose={() => setSheet(null)}
+          onShare={() => void share(sheet)}
+          onAdd={(sell, qty, variant) => void addFromSheet(sheet, sell, qty, variant)}
+        />
       )}
 
       {tab === "mine" && (

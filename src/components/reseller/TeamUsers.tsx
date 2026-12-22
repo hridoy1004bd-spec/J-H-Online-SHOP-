@@ -3,7 +3,7 @@ import { supabase } from "../../lib/supabase";
 import { fmtDate, money, telRpc, telRpcPin, toMinor } from "../../services/telecomService";
 import { MyRate, PERM_LIST, TeamUser, accountInvoke, svcErr } from "../../services/resellerService";
 
-const BLUE = "#2b4797";
+const BLUE = "#e5126f";
 const card = "bg-white border border-border rounded-2xl p-4 mb-3";
 
 interface CommonProps {

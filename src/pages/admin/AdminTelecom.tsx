@@ -7,6 +7,8 @@ import { uploadService } from "../../services/uploadService";
 import AdminTelecomSaudi from "../../components/AdminTelecomSaudi";
 import AdminTelecomMb from "../../components/AdminTelecomMb";
 import AdminTelecomRequests from "../../components/AdminTelecomRequests";
+import AdminTelecomCatalog from "../../components/AdminTelecomCatalog";
+import { ADMIN_CSS } from "../../styles/resellerTheme";
 import { signedProofUrl } from "../../services/bdService";
 import {
   Cur,
@@ -31,7 +33,7 @@ import {
   toMinor
 } from "../../services/telecomService";
 
-type Tab = "o" | "r" | "d" | "q" | "mb" | "rq" | "sa" | "b" | "p" | "s" | "l";
+type Tab = "o" | "r" | "d" | "q" | "mb" | "rq" | "sa" | "b" | "p" | "ct" | "s" | "l";
 const TABS: { k: Tab; label: string }[] = [
   { k: "o", label: "📊 ওভারভিউ" },
   { k: "r", label: "👤 রিসেলার" },
@@ -42,6 +44,7 @@ const TABS: { k: Tab; label: string }[] = [
   { k: "sa", label: "🇸🇦 সৌদি" },
   { k: "b", label: "🛒 বিক্রি" },
   { k: "p", label: "🛍 পণ্য" },
+  { k: "ct", label: "🎛 সার্ভিস টাইল ও ব্যানার" },
   { k: "s", label: "⚙ সেটিংস" },
   { k: "l", label: "📒 লেজার" }
 ];
@@ -315,21 +318,25 @@ export default function AdminTelecom() {
   }
 
   return (
-    <div className="max-w-2xl">
-      <h1 className="font-extrabold text-lg mb-3 flex items-center gap-2">
-        <Smartphone size={20} className="text-teal" /> J H Telecom Reseller
-      </h1>
-      <div className="flex gap-1 overflow-x-auto bg-teal-tint p-1 rounded-xl mb-3">
-        {TABS.map((t) => (
-          <button
-            key={t.k}
-            onClick={() => setTab(t.k)}
-            className={`press shrink-0 text-xs font-bold px-3 py-2 rounded-lg ${tab === t.k ? "bg-white text-teal-dark shadow" : "text-teal-dark/60"}`}
-          >
-            {t.label}
-          </button>
-        ))}
+    <div className="jhadm">
+      <style>{ADMIN_CSS}</style>
+      <div className="ahead">
+        <h1>J H Telecom Reseller</h1>
+        <p>রিসেলার, ডিপোজিট, রিচার্জ, কার্ড ও সার্ভিস টাইল এক জায়গা থেকে চালান</p>
       </div>
+      <div className="awrap">
+        <aside className="aside">
+          <div className="t">মেনু</div>
+          {TABS.map((t) => (
+            <button key={t.k} onClick={() => setTab(t.k)} className={tab === t.k ? "on" : ""}>
+              {t.label}
+              {t.k === "d" && deps.filter((d) => d.status === "Pending").length > 0 && <b>{deps.filter((d) => d.status === "Pending").length}</b>}
+              {t.k === "q" && recharges.filter((r) => r.status === "Pending" || r.status === "Processing").length > 0 && <b>{recharges.filter((r) => r.status === "Pending" || r.status === "Processing").length}</b>}
+            </button>
+          ))}
+        </aside>
+        <div className="amain">
+      {tab === "ct" && <AdminTelecomCatalog products={products} onGoProducts={() => setTab("p")} />}
 
       {tab === "mb" && <AdminTelecomMb resellers={resellers.map((r) => ({ id: r.id, name: r.name, mobile: r.mobile }))} />}
 
@@ -847,6 +854,8 @@ export default function AdminTelecom() {
           ))}
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { TelRequest, svcErr } from "../../services/resellerService";
 
 export type ReqKind = "manual_drive" | "e_drive" | "bill_payment";
 
-const BLUE = "#2b4797";
+const BLUE = "#e5126f";
 const MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
 const OPS = ["Grameenphone", "Robi", "Banglalink", "Airtel", "Teletalk"];
 const BILLS = [

@@ -47,6 +47,9 @@ export default function CustomerLayout() {
     );
   }
 
+  // ড্রপশিপিং অ্যাপের নিজস্ব হেডার ও নিচের মেনু আছে, তাই শপের হেডার/ফুটার দেখানো হয় না
+  if (pathname === "/dropshipper" || pathname.startsWith("/ds/")) return <Outlet />;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FBFCFC]">
       <Header />

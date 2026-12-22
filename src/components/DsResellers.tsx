@@ -11,7 +11,6 @@ interface Row {
   status: string;
   extra_pct: number;
 }
-const inp = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500";
 
 export default function DsResellers() {
   const { showToast } = useToast();
@@ -47,28 +46,27 @@ export default function DsResellers() {
 
   return (
     <div>
-      <section className="mb-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-        <h3 className="mb-3 font-bold">নতুন রিসেলার যোগ করুন</h3>
-        <div className="grid gap-2">
-          <input className={inp} placeholder="নাম" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          <input className={inp} placeholder="মোবাইল (01XXXXXXXXX)" inputMode="numeric" value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} />
-          <input className={inp} placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          <button className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" disabled={saving} onClick={add}>
-            {saving ? "..." : "রিসেলার যোগ করুন"}
-          </button>
-        </div>
+      <section className="card">
+        <h2>নতুন রিসেলার যোগ করুন</h2>
+        <label className="l">নাম</label>
+        <input aria-label="নাম" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <label className="l">মোবাইল</label>
+        <input aria-label="মোবাইল" placeholder="01XXXXXXXXX" inputMode="numeric" value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} />
+        <label className="l">পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label>
+        <input aria-label="পাসওয়ার্ড" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+        <button type="button" className="btn" style={{ marginTop: 12 }} disabled={saving} onClick={add}>
+          {saving ? "..." : "রিসেলার যোগ করুন"}
+        </button>
       </section>
-      <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-        <h3 className="mb-3 font-bold">আমার রিসেলার ({rows.length})</h3>
-        {rows.length === 0 && <p className="text-sm text-slate-500">এখনো কোনো রিসেলার নেই।</p>}
+      <section className="card">
+        <b>আমার রিসেলার ({rows.length})</b>
+        {rows.length === 0 && <p className="mut">এখনো কোনো রিসেলার নেই।</p>}
         {rows.map((r) => (
-          <div key={r.reseller_id} className="flex justify-between border-t border-slate-100 py-2 text-sm">
-            <div>
-              <b>{r.name}</b> <span className="text-xs text-slate-500">{r.mobile}</span>
-            </div>
-            <div className="text-xs">
+          <div key={r.reseller_id} className="item">
+            <b>{r.name}</b> {r.mobile}
+            <p>
               {r.status === "Approved" ? "সক্রিয়" : "অনুমোদনের অপেক্ষায়"} · বাড়তি {Number(r.extra_pct)}%
-            </div>
+            </p>
           </div>
         ))}
       </section>

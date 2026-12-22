@@ -1,0 +1,86 @@
+import React, { useState } from "react";
+import { BadgeCheck, Link2, ShoppingBasket, X } from "lucide-react";
+import { DsProduct, productImage, productTitle, tk } from "../services/dropshipService";
+
+const SIZES = ["S", "M", "L", "XL", "XXL"];
+const inp = "w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-sm outline-none focus:border-orange-500";
+
+interface Props {
+  product: DsProduct;
+  currentSell?: number;
+  busy: boolean;
+  onClose: () => void;
+  onShare: () => void;
+  /** দাম সেভ করে অর্ডার তালিকায় যোগ করে */
+  onAdd: (sell: number, qty: number, variant: string) => void;
+}
+
+/** প্রোডাক্ট ডিটেইল: ছবি, প্রাইস, সাজেস্টেড দাম, সাইজ, পরিমাণ, বিক্রয়-মূল্য, "অর্ডার তালিকায় অ্যাড করুন" */
+export default function DsProductSheet({ product, currentSell, busy, onClose, onShare, onAdd }: Props) {
+  const img = productImage(product);
+  const wholesale = Number(product.wholesale);
+  const suggested = Number(product.products?.current_price ?? 0);
+  const [size, setSize] = useState("");
+  const [other, setOther] = useState("");
+  const [qty, setQty] = useState("1");
+  const [sell, setSell] = useState(currentSell != null ? String(currentSell) : "");
+
+  const sellNum = Number(sell);
+  const qtyNum = Math.floor(Number(qty) || 0);
+  const profit = sellNum > 0 ? (sellNum - wholesale) * Math.max(qtyNum, 0) : null;
+  const variant = [size, other.trim()].filter(Boolean).join(" / ");
+  const tooLow = sellNum > 0 && sellNum < wholesale;
+  const canAdd = !busy && sellNum >= wholesale && qtyNum >= 1 && qtyNum <= 50;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white pb-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 z-10 flex items-center justify-between bg-orange-600 px-4 py-3 text-white">
+          <b className="truncate">{productTitle(product)}</b>
+          <button aria-label="বন্ধ করুন" onClick={onClose}><X size={22} /></button>
+        </div>
+        <div className="p-4">
+          <div className="overflow-hidden rounded-2xl bg-slate-100">
+            {img ? <img src={img} alt={productTitle(product)} className="max-h-96 w-full object-cover" /> : <div className="flex h-48 items-center justify-center text-slate-300">ছবি নেই</div>}
+          </div>
+          <div className="mt-3 flex justify-center gap-2">
+            <button onClick={onShare} className="inline-flex items-center gap-1 rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-semibold text-emerald-700"><Link2 size={15} /> লিংক কপি</button>
+          </div>
+
+          <div className="mt-4 rounded-xl bg-slate-50 p-2 text-center text-sm font-semibold text-emerald-700"><BadgeCheck size={15} className="mr-1 inline" /> ভেরিফাইড প্রোডাক্ট</div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-center text-sm">
+            <div className="rounded-xl bg-slate-50 p-2">প্রাইস: <b className="text-pink-600">{tk(wholesale)}</b></div>
+            <div className="rounded-xl bg-slate-50 p-2">স্টক: <b className="text-emerald-700">আছে</b></div>
+          </div>
+          {suggested > 0 && <p className="mt-3 text-sm">প্রোডাক্টটির সাজেস্টেড বিক্রয় মূল্য সর্বোচ্চ <b className="text-pink-600">{tk(suggested)}</b> টাকা।</p>}
+
+          <div className="mt-4">
+            <p className="mb-2 text-sm font-semibold">সাইজ:</p>
+            <div className="flex flex-wrap gap-3">
+              {SIZES.map((s) => (
+                <label key={s} className="flex items-center gap-2 text-sm">
+                  <input type="radio" name="ds-size" checked={size === s} onChange={() => setSize(s)} className="h-5 w-5 accent-orange-600" /> {s}
+                </label>
+              ))}
+            </div>
+            <input className={inp + " mt-2 text-left"} placeholder="অন্য সাইজ বা কালার (ঐচ্ছিক)" value={other} onChange={(e) => setOther(e.target.value)} />
+          </div>
+
+          <div className="mt-4 grid grid-cols-[1fr_1.4fr] items-center gap-3">
+            <label htmlFor="ds-qty" className="text-sm font-semibold">পরিমাণ/পিস</label>
+            <input id="ds-qty" className={inp} type="number" min={1} max={50} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} />
+            <label htmlFor="ds-sell" className="text-sm font-semibold">বিক্রয়-মূল্য ৳</label>
+            <input id="ds-sell" className={inp} type="number" inputMode="decimal" placeholder={`কমপক্ষে ${wholesale}`} value={sell} onChange={(e) => setSell(e.target.value)} />
+          </div>
+          {tooLow && <p className="mt-2 text-xs font-bold text-red-600">বিক্রয়মূল্য প্রাইসের (পাইকারি) চেয়ে কম হতে পারবে না।</p>}
+          {!tooLow && profit !== null && <p className="mt-2 text-xs font-bold text-emerald-700">এই অর্ডারে আপনার লাভ {tk(profit)}</p>}
+          <p className="mt-2 text-xs text-pink-600">বিক্রয় মূল্যের জায়গায় কাস্টমারের কাছ থেকে যে দাম নেবেন সেটা লিখুন। ডেলিভারি চার্জ চেকআউটে যোগ হবে।</p>
+
+          <button disabled={!canAdd} onClick={() => onAdd(sellNum, qtyNum, variant)} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 py-3 font-bold text-emerald-700 disabled:opacity-50">
+            <ShoppingBasket size={20} /> অর্ডার তালিকায় অ্যাড করুন
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

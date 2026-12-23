@@ -1,7 +1,7 @@
 import AdminCourier from "./pages/admin/AdminCourier";
 import AdminAccounts from "./pages/admin/AdminAccounts";
 import React from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { applyTheme } from "./utils/theme";
 import CustomerLayout from "./layouts/CustomerLayout";
 import AdminLayout from "./layouts/AdminLayout";
@@ -43,6 +43,7 @@ import AdminReviews from "./pages/admin/AdminReviews";
 import AdminMenu from "./pages/admin/AdminMenu";
 import AdminFaq from "./pages/admin/AdminFaq";
 import AdminCategories from "./pages/admin/AdminCategories";
+import SubAdminLayout from "./layouts/SubAdminLayout";
 import AdminTelecom from "./pages/admin/AdminTelecom";
 import AdminDropship from "./pages/admin/AdminDropship";
 import OptimizeImages from "./pages/admin/OptimizeImages";
@@ -80,6 +81,20 @@ export default function App() {
         <Route path="/ds/:code/:pid" element={<DropshipLink />} />
       </Route>
 
+      <Route
+        path="/telecom-admin"
+        element={<SubAdminLayout variant="telecom" title="J H Telecom Admin" links={[{ to: "/telecom-admin", label: "টেলিকম", end: true }, { to: "/telecom-admin/commission", label: "কমিশন ও স্তর" }]} />}
+      >
+        <Route index element={<AdminTelecom />} />
+        <Route path="commission" element={<AdminCommission />} />
+      </Route>
+      <Route
+        path="/ds-admin"
+        element={<SubAdminLayout variant="dropship" title="Dropshipping Admin" links={[{ to: "/ds-admin", label: "ড্রপশিপিং", end: true }, { to: "/ds-admin/accounts", label: "অ্যাকাউন্ট ও লিংক" }]} />}
+      >
+        <Route index element={<AdminDropship />} />
+        <Route path="accounts" element={<AdminAccounts />} />
+      </Route>
       <Route path="/admin/login" element={<AdminLogin />} />
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<Dashboard />} />
@@ -102,13 +117,13 @@ export default function App() {
         <Route path="menu" element={<AdminMenu />} />
         <Route path="faq" element={<AdminFaq />} />
         <Route path="categories" element={<AdminCategories />} />
-        <Route path="telecom" element={<AdminTelecom />} />
-        <Route path="dropship" element={<AdminDropship />} />
+        <Route path="telecom" element={<Navigate to="/telecom-admin" replace />} />
+        <Route path="dropship" element={<Navigate to="/ds-admin" replace />} />
         <Route path="optimize-images" element={<OptimizeImages />} />
         <Route path="subscriptions" element={<AdminSubscriptions />} />
-        <Route path="commission" element={<AdminCommission />} />
+        <Route path="commission" element={<Navigate to="/telecom-admin/commission" replace />} />
         <Route path="courier" element={<AdminCourier />} />
-        <Route path="accounts" element={<AdminAccounts />} />
+        <Route path="accounts" element={<Navigate to="/ds-admin/accounts" replace />} />
       </Route>
     </Routes>
     </>

@@ -277,7 +277,7 @@ export default function TelecomReseller() {
     setMe((r as TelReseller) ?? null);
     if (r) setUnlockedS(isUnlocked((r as TelReseller).user_id));
     if (r && (r as TelReseller).status === "Approved") {
-      const [w, d, p, k, o, rc, l, s, pm, ps, bk] = await Promise.all([
+      const [w, d, p, k, o, rc, l, s, pm, ps, bk, bdtBal] = await Promise.all([
         supabase.from("telecom_wallets").select("currency,balance").eq("reseller_id", (r as TelReseller).id),
         supabase.from("telecom_deposits").select("*").eq("reseller_id", (r as TelReseller).id).order("id", { ascending: false }).limit(50),
         supabase.from("telecom_products").select("*").eq("is_active", true).order("sort_order").order("id"),
@@ -285,13 +285,15 @@ export default function TelecomReseller() {
         supabase.from("telecom_orders").select("*").eq("reseller_id", (r as TelReseller).id).order("id", { ascending: false }).limit(50),
         supabase.from("telecom_recharges").select("*").eq("reseller_id", (r as TelReseller).id).order("id", { ascending: false }).limit(50),
         supabase.from("telecom_ledger").select("*").eq("reseller_id", (r as TelReseller).id).order("id", { ascending: false }).limit(100),
-        supabase.from("telecom_settings").select("commission_pct,flat_charge,recharge_enabled,deposit_note,purchase_note,whatsapp_number").eq("id", 1).maybeSingle(),
+        supabase.from("telecom_settings").select("commission_pct,flat_charge,recharge_enabled,deposit_note,purchase_note,whatsapp_number,mb_charge,commission_enabled").eq("id", 1).maybeSingle(),
         supabase.from("telecom_pay_methods").select("*").eq("is_active", true).order("sort_order"),
         supabase.rpc("telecom_pin_status"),
-        supabase.from("telecom_bank_accounts").select("*").eq("is_active", true).order("sort_order").order("id")
+        supabase.from("telecom_bank_accounts").select("*").eq("is_active", true).order("sort_order").order("id"),
+        supabase.rpc("telecom_bdt_balance")
       ]);
       const b: Record<Cur, number> = { BDT: 0, SAR: 0 };
       (w.data ?? []).forEach((x: { currency: Cur; balance: number }) => (b[x.currency] = Number(x.balance)));
+      if (!bdtBal.error && bdtBal.data != null) b.BDT = Number(bdtBal.data);
       setBal(b);
       setDeps((d.data ?? []) as TelDeposit[]);
       setProducts((p.data ?? []) as TelProduct[]);
@@ -491,7 +493,14 @@ export default function TelecomReseller() {
         <style>{RESELLER_CSS}</style>
         {header}
         <div className={card}>
-          <div className="font-extrabold text-sm mb-1">রিসেলার হওয়ার আবেদন</div>
+          <div className="font-extrabold text-sm mb-1">👤 ইউজার হিসেবে এখনই শুরু করুন</div>
+          <div className="text-[11px] text-mute mb-3">আবেদন লাগবে না। আপনার শপের একই ব্যালেন্স দিয়ে রিচার্জ, মোবাইল ব্যাংকিং ও কার্ড কিনুন। ইউজার অ্যাকাউন্টে কমিশন নেই।</div>
+          <button className={btn + " w-full"} disabled={busy} onClick={() => run(async () => { const { error } = await supabase.rpc("telecom_join_as_user"); if (error) throw error; }, "ইউজার অ্যাকাউন্ট চালু হয়েছে")}>
+            ইউজার হিসেবে চালু করুন
+          </button>
+        </div>
+        <div className={card}>
+          <div className="font-extrabold text-sm mb-1">রিসেলার হওয়ার আবেদন (কমিশনসহ)</div>
           <div className="text-[11px] text-mute mb-3">অ্যাডমিন অনুমোদন দিলে ওয়ালেট, পণ্য কেনা ও রিচার্জ চালু হবে।</div>
           <KycForm
             kind="reseller"
@@ -705,17 +714,11 @@ export default function TelecomReseller() {
           <BannerSlider items={banners} onGo={goBanner} />
           <div className="sectitle">কুইক ফিচারসমূহ</div>
           <div className="row4">
-            <button className="ri" onClick={() => setView("deposit")}>
-              <span className="ci" style={{ background: "#7c3aed" }}><Wallet size={21} /></span>Add Money
-            </button>
             {waNum && (
               <a className="ri" href={`https://wa.me/${waNum.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">
                 <span className="ci" style={{ background: "#16a34a" }}><Headphones size={21} /></span>WhatsApp
               </a>
             )}
-            <button className="ri" onClick={() => setView("history")}>
-              <span className="ci" style={{ background: "#64748b" }}><Receipt size={21} /></span>My Card
-            </button>
             <button className="ri" onClick={() => setHelpOpen(true)}>
               <span className="ci" style={{ background: "#f97316" }}><Headphones size={21} /></span>Help
             </button>
@@ -981,7 +984,7 @@ export default function TelecomReseller() {
         />
       )}
 
-      {view === "mb" && <MobileBanking bal={bal.BDT} flat={Number(settings?.flat_charge ?? 0)} pinSet={pinSet} onChanged={load} onToast={toast} onNeedPin={() => setView("pin")} />}
+      {view === "mb" && <MobileBanking bal={bal.BDT} flat={Number(settings?.mb_charge ?? 500)} pinSet={pinSet} onChanged={load} onToast={toast} onNeedPin={() => setView("pin")} />}
 
       {view === "history" && (
         <>

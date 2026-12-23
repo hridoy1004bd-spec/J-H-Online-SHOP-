@@ -92,6 +92,8 @@ export interface TelSettings {
   recharge_enabled: boolean;
   deposit_note: string;
   purchase_note?: string;
+  commission_enabled?: boolean;
+  mb_charge?: number;
 }
 export interface TelPayMethod {
   id: number;

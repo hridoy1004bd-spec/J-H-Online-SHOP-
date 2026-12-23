@@ -24,7 +24,7 @@ export const RESELLER_CSS = `
 .jhr .notice .mq span{display:inline-block;padding-left:100%;animation:jhrmq 18s linear infinite}
 @keyframes jhrmq{to{transform:translateX(-100%)}}
 .jhr .slider{margin-top:16px;border-radius:18px;overflow:hidden;position:relative;aspect-ratio:16/7;box-shadow:0 8px 30px rgba(30,30,60,.08)}
-.jhr .sl{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .7s;padding:16px 18px;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:4px;overflow:hidden;text-align:left}
+.jhr .sl{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .7s;padding:16px 22px 16px 26px;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:4px;overflow:hidden;text-align:left}
 .jhr .sl.on{opacity:1;pointer-events:auto;z-index:2}
 .jhr .sl:before{content:"";position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.14)}
 .jhr .sl h3{margin:0;font-size:21px;font-weight:800;line-height:1.15;max-width:72%;position:relative}

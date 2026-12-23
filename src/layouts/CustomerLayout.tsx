@@ -6,7 +6,7 @@ import Footer from "../components/Footer";
 import FloatingContact from "../components/FloatingContact";
 import { supabase } from "../lib/supabase";
 
-type Role = "loading" | "reseller" | "ds" | "other";
+type Role = "loading" | "reseller" | "other";
 
 export default function CustomerLayout() {
   const [role, setRole] = useState<Role>("loading");
@@ -23,10 +23,11 @@ export default function CustomerLayout() {
         return;
       }
       const [{ data }, { data: ds }] = await Promise.all([
-        supabase.from("telecom_resellers").select("id").eq("user_id", session.user.id).maybeSingle(),
+        supabase.from("telecom_resellers").select("id,kind").eq("user_id", session.user.id).maybeSingle(),
         supabase.from("ds_partners").select("id").eq("user_id", session.user.id).maybeSingle()
       ]);
-      if (!dead) setRole(ds ? "ds" : data ? "reseller" : "other");
+      // শুধু খাঁটি রিসেলারকেই শপ থেকে সরানো হয়; ইউজার/ড্রপশিপার/কাস্টমার স্বাভাবিকভাবে শপ ব্যবহার করবে
+      if (!dead) setRole(!ds && data && (data as { kind?: string }).kind !== "user" ? "reseller" : "other");
     }
     check();
     const { data: sub } = supabase.auth.onAuthStateChange(() => {
@@ -40,19 +41,10 @@ export default function CustomerLayout() {
 
   if (role === "loading") return <div className="min-h-screen bg-[#f4f6fb]" />;
 
-  // টেলিকম ইউজার/রিসেলার বা ড্রপশিপার লগইন করলে শপের কিছুই দেখবে না — শুধু নিজের অ্যাপ (লগআউট করে শপে ফিরতে হবে)
-  if (role === "reseller" || role === "ds") {
-    const allowed = role === "ds" ? ["/dropshipper", "/telecom"] : ["/telecom"];
-    if (!allowed.includes(pathname)) return <Navigate to={allowed[0]} replace />;
-    return (
-      <div className="min-h-screen bg-[#f4f6fb]">
-        <Outlet />
-      </div>
-    );
-  }
-
-  // লগইন ছাড়া /telecom বা /dropshipper খুললে শপের হেডার/ফুটার ছাড়াই লগইন পেজ দেখাবে
-  if (pathname === "/telecom" || pathname === "/dropshipper") {
+  // /telecom ও /dropshipper — শপের হেডার/ফুটার ছাড়া আলাদা অ্যাপ (লগআউট করে বের হবে)
+  const isApp = pathname === "/telecom" || pathname === "/dropshipper";
+  if (role === "reseller" && pathname !== "/telecom") return <Navigate to="/telecom" replace />;
+  if (isApp || role === "reseller") {
     return (
       <div className="min-h-screen bg-[#f4f6fb]">
         <Outlet />

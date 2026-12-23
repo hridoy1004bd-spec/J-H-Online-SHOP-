@@ -6,7 +6,7 @@ import Footer from "../components/Footer";
 import FloatingContact from "../components/FloatingContact";
 import { supabase } from "../lib/supabase";
 
-type Role = "loading" | "reseller" | "other";
+type Role = "loading" | "reseller" | "ds" | "other";
 
 export default function CustomerLayout() {
   const [role, setRole] = useState<Role>("loading");
@@ -22,8 +22,11 @@ export default function CustomerLayout() {
         if (!dead) setRole("other");
         return;
       }
-      const { data } = await supabase.from("telecom_resellers").select("id").eq("user_id", session.user.id).maybeSingle();
-      if (!dead) setRole(data ? "reseller" : "other");
+      const [{ data }, { data: ds }] = await Promise.all([
+        supabase.from("telecom_resellers").select("id").eq("user_id", session.user.id).maybeSingle(),
+        supabase.from("ds_partners").select("id").eq("user_id", session.user.id).maybeSingle()
+      ]);
+      if (!dead) setRole(ds ? "ds" : data ? "reseller" : "other");
     }
     check();
     const { data: sub } = supabase.auth.onAuthStateChange(() => {
@@ -37,9 +40,10 @@ export default function CustomerLayout() {
 
   if (role === "loading") return <div className="min-h-screen bg-[#f4f6fb]" />;
 
-  // রিসেলার লগইন করলে J H Shop-এর কিছুই দেখবে না — শুধু নিজের রিসেলার অ্যাপ
-  if (role === "reseller") {
-    if (pathname !== "/telecom") return <Navigate to="/telecom" replace />;
+  // টেলিকম ইউজার/রিসেলার বা ড্রপশিপার লগইন করলে শপের কিছুই দেখবে না — শুধু নিজের অ্যাপ (লগআউট করে শপে ফিরতে হবে)
+  if (role === "reseller" || role === "ds") {
+    const allowed = role === "ds" ? ["/dropshipper", "/telecom"] : ["/telecom"];
+    if (!allowed.includes(pathname)) return <Navigate to={allowed[0]} replace />;
     return (
       <div className="min-h-screen bg-[#f4f6fb]">
         <Outlet />
@@ -47,8 +51,14 @@ export default function CustomerLayout() {
     );
   }
 
-  // ড্রপশিপিং অ্যাপের নিজস্ব হেডার ও নিচের মেনু আছে, তাই শপের হেডার/ফুটার দেখানো হয় না
-  if (pathname === "/dropshipper" || pathname.startsWith("/ds/")) return <Outlet />;
+  // লগইন ছাড়া /telecom বা /dropshipper খুললে শপের হেডার/ফুটার ছাড়াই লগইন পেজ দেখাবে
+  if (pathname === "/telecom" || pathname === "/dropshipper") {
+    return (
+      <div className="min-h-screen bg-[#f4f6fb]">
+        <Outlet />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBFCFC]">

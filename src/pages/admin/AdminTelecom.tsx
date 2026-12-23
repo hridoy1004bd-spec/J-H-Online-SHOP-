@@ -182,7 +182,7 @@ export default function AdminTelecom() {
   const [packs, setPacks] = useState<TelPack[]>([]);
   const [stock, setStock] = useState<StockRow[]>([]);
   const [pays, setPays] = useState<TelPayMethod[]>([]);
-  const [settings, setSettings] = useState<TelSettings>({ commission_pct: 3, flat_charge: 0, recharge_enabled: true, deposit_note: "", purchase_note: "" });
+  const [settings, setSettings] = useState<TelSettings>({ commission_pct: 3, flat_charge: 0, recharge_enabled: true, deposit_note: "", purchase_note: "", commission_enabled: false, mb_charge: 500 });
 
   const [selId, setSelId] = useState<string | null>(null);
   const [payCur, setPayCur] = useState<Cur>("BDT");
@@ -213,7 +213,7 @@ export default function AdminTelecom() {
       supabase.from("telecom_ledger").select("*").order("id", { ascending: false }).limit(300),
       supabase.from("telecom_products").select("*").order("sort_order").order("id"),
       supabase.from("telecom_recharge_packs").select("*").order("sort_order").order("id"),
-      supabase.from("telecom_settings").select("commission_pct,flat_charge,recharge_enabled,deposit_note,purchase_note").eq("id", 1).maybeSingle(),
+      supabase.from("telecom_settings").select("commission_pct,flat_charge,recharge_enabled,deposit_note,purchase_note,commission_enabled,mb_charge").eq("id", 1).maybeSingle(),
       supabase.from("telecom_stock").select("product_id,status").eq("status", "available"),
       supabase.from("telecom_pay_methods").select("*").order("sort_order")
     ]);
@@ -494,6 +494,7 @@ export default function AdminTelecom() {
       )}
 
       {tab === "q" && (
+        <>
         <div className={card}>
           <div className="font-extrabold text-sm mb-2">রিচার্জ অর্ডার</div>
           {recharges.length === 0 && <div className="text-xs text-mute">নেই</div>}
@@ -528,6 +529,76 @@ export default function AdminTelecom() {
             );
           })}
         </div>
+        <div className="mt-3">
+          <div className={card}>
+            <div className="font-extrabold text-sm mb-2">রিচার্জ প্যাকেজ</div>
+            {packs.map((k) => (
+              <div key={k.id} className="py-2 border-b border-border last:border-0 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span>
+                    <b>{k.name}</b> · {money("BDT", k.price_bdt)} / {money("SAR", k.price_sar)} {k.is_active ? "" : "(বন্ধ)"}
+                    <br />
+                    <span className="text-mute">
+                      {k.operator || "সব অপারেটর"} · {k.category || "Other"}
+                      {k.validity_days ? ` · ${k.validity_days} দিন` : ""}
+                      {k.tag ? ` · ${k.tag}` : ""}
+                    </span>
+                  </span>
+                  <span className="flex gap-1 shrink-0">
+                    <button
+                      className={btnGhost}
+                      onClick={() => {
+                        setEditPackId(editPackId === k.id ? null : k.id);
+                        setEpk({
+                          name: k.name,
+                          bdt: k.price_bdt ? String(k.price_bdt / 100) : "",
+                          sar: k.price_sar ? String(k.price_sar / 100) : "",
+                          operator: k.operator ?? "",
+                          category: k.category ?? "Other",
+                          validity: k.validity_days ? String(k.validity_days) : "",
+                          tag: k.tag ?? ""
+                        });
+                      }}
+                    >
+                      ✏
+                    </button>
+                    <button className={btnGhost} disabled={busy} onClick={() => run(() => db(supabase.from("telecom_recharge_packs").update({ is_active: !k.is_active }).eq("id", k.id)), "সংরক্ষিত")}>
+                      {k.is_active ? "বন্ধ" : "চালু"}
+                    </button>
+                  </span>
+                </div>
+                {editPackId === k.id && (
+                  <div className="mt-2">
+                    <PackFormFields v={epk} set={setEpk} />
+                    <button
+                      className={btn + " mt-2"}
+                      disabled={busy || !epk.name.trim()}
+                      onClick={async () => {
+                        const ok = await run(() => db(supabase.from("telecom_recharge_packs").update(packPayload(epk)).eq("id", k.id)), "সংরক্ষিত");
+                        if (ok) setEditPackId(null);
+                      }}
+                    >
+                      সংরক্ষণ
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+            <div className="font-bold text-xs mt-4 mb-2">নতুন প্যাকেজ</div>
+            <PackFormFields v={nk} set={setNk} />
+            <button
+              className={btn + " mt-2"}
+              disabled={busy || !nk.name.trim()}
+              onClick={async () => {
+                const ok = await run(() => db(supabase.from("telecom_recharge_packs").insert(packPayload(nk))), "প্যাকেজ যোগ হয়েছে");
+                if (ok) setNk(EMPTY_PACK);
+              }}
+            >
+              প্যাকেজ যোগ করুন
+            </button>
+          </div>
+        </div>
+        </>
       )}
 
       {tab === "b" && (
@@ -682,10 +753,17 @@ export default function AdminTelecom() {
         <>
           <div className={card}>
             <div className="font-extrabold text-sm mb-2">বাংলাদেশ রিচার্জ রেট</div>
+            <label className="flex items-center gap-2 text-sm font-extrabold mb-3 p-3 rounded-xl border border-border">
+              <input type="checkbox" checked={!!settings.commission_enabled} onChange={(e) => setSettings({ ...settings, commission_enabled: e.target.checked })} />
+              কমিশন সিস্টেম: {settings.commission_enabled ? "ON ✅" : "OFF ❌"}
+            </label>
+            <div className="text-[11px] text-mute mb-3">OFF থাকলে কেউ কোনো কমিশন বা টিম/ড্রপশিপ বোনাস পাবে না। ইউজার 👤 (কাস্টমার) সবসময় কমিশনহীন।</div>
             <label className="text-xs font-bold text-mute block mb-1">কমিশন % (০–৫০)</label>
             <input className="input mb-2" type="number" value={settings.commission_pct} onChange={(e) => setSettings({ ...settings, commission_pct: Number(e.target.value) })} />
             <label className="text-xs font-bold text-mute block mb-1">ফ্ল্যাট চার্জ (BDT/SAR যে কারেন্সিতে অর্ডার, সেই অঙ্কে যোগ হয়)</label>
             <input className="input mb-2" type="number" value={settings.flat_charge / 100} onChange={(e) => setSettings({ ...settings, flat_charge: toMinor(e.target.value) })} />
+            <label className="text-xs font-bold text-mute block mb-1">Send Money (মোবাইল ব্যাংকিং) প্রতি অর্ডারে চার্জ ৳</label>
+            <input className="input mb-2" type="number" value={(settings.mb_charge ?? 500) / 100} onChange={(e) => setSettings({ ...settings, mb_charge: toMinor(e.target.value) })} />
             <label className="flex items-center gap-2 text-xs mb-2">
               <input type="checkbox" checked={settings.recharge_enabled} onChange={(e) => setSettings({ ...settings, recharge_enabled: e.target.checked })} />
               রিচার্জ চালু
@@ -706,6 +784,8 @@ export default function AdminTelecom() {
                         commission_pct: Math.max(0, Math.min(50, Number(settings.commission_pct) || 0)),
                         flat_charge: Math.max(0, Number(settings.flat_charge) || 0),
                         recharge_enabled: settings.recharge_enabled,
+                        commission_enabled: !!settings.commission_enabled,
+                        mb_charge: Math.max(0, Number(settings.mb_charge) || 0),
                         deposit_note: settings.deposit_note,
                         purchase_note: settings.purchase_note ?? "",
                         updated_at: new Date().toISOString()
@@ -756,74 +836,6 @@ export default function AdminTelecom() {
                 </div>
               );
             })}
-          </div>
-
-          <div className={card}>
-            <div className="font-extrabold text-sm mb-2">রিচার্জ প্যাকেজ</div>
-            {packs.map((k) => (
-              <div key={k.id} className="py-2 border-b border-border last:border-0 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span>
-                    <b>{k.name}</b> · {money("BDT", k.price_bdt)} / {money("SAR", k.price_sar)} {k.is_active ? "" : "(বন্ধ)"}
-                    <br />
-                    <span className="text-mute">
-                      {k.operator || "সব অপারেটর"} · {k.category || "Other"}
-                      {k.validity_days ? ` · ${k.validity_days} দিন` : ""}
-                      {k.tag ? ` · ${k.tag}` : ""}
-                    </span>
-                  </span>
-                  <span className="flex gap-1 shrink-0">
-                    <button
-                      className={btnGhost}
-                      onClick={() => {
-                        setEditPackId(editPackId === k.id ? null : k.id);
-                        setEpk({
-                          name: k.name,
-                          bdt: k.price_bdt ? String(k.price_bdt / 100) : "",
-                          sar: k.price_sar ? String(k.price_sar / 100) : "",
-                          operator: k.operator ?? "",
-                          category: k.category ?? "Other",
-                          validity: k.validity_days ? String(k.validity_days) : "",
-                          tag: k.tag ?? ""
-                        });
-                      }}
-                    >
-                      ✏
-                    </button>
-                    <button className={btnGhost} disabled={busy} onClick={() => run(() => db(supabase.from("telecom_recharge_packs").update({ is_active: !k.is_active }).eq("id", k.id)), "সংরক্ষিত")}>
-                      {k.is_active ? "বন্ধ" : "চালু"}
-                    </button>
-                  </span>
-                </div>
-                {editPackId === k.id && (
-                  <div className="mt-2">
-                    <PackFormFields v={epk} set={setEpk} />
-                    <button
-                      className={btn + " mt-2"}
-                      disabled={busy || !epk.name.trim()}
-                      onClick={async () => {
-                        const ok = await run(() => db(supabase.from("telecom_recharge_packs").update(packPayload(epk)).eq("id", k.id)), "সংরক্ষিত");
-                        if (ok) setEditPackId(null);
-                      }}
-                    >
-                      সংরক্ষণ
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-            <div className="font-bold text-xs mt-4 mb-2">নতুন প্যাকেজ</div>
-            <PackFormFields v={nk} set={setNk} />
-            <button
-              className={btn + " mt-2"}
-              disabled={busy || !nk.name.trim()}
-              onClick={async () => {
-                const ok = await run(() => db(supabase.from("telecom_recharge_packs").insert(packPayload(nk))), "প্যাকেজ যোগ হয়েছে");
-                if (ok) setNk(EMPTY_PACK);
-              }}
-            >
-              প্যাকেজ যোগ করুন
-            </button>
           </div>
         </>
       )}

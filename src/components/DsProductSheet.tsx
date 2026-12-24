@@ -9,6 +9,8 @@ interface Props {
   product: DsProduct;
   currentSell?: number;
   busy: boolean;
+  /** ড্রপশিপ সেটিংসের ডেলিভারি চার্জ (সার্ভার যেটা অর্ডারে ধরে) */
+  deliveryCharge: number;
   onClose: () => void;
   onShare: () => void;
   /** দাম সেভ করে অর্ডার তালিকায় যোগ করে */
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** প্রোডাক্ট ডিটেইল: ছবি, প্রাইস, সাজেস্টেড দাম, সাইজ, পরিমাণ, বিক্রয়-মূল্য, "অর্ডার তালিকায় অ্যাড করুন" */
-export default function DsProductSheet({ product, currentSell, busy, onClose, onShare, onAdd }: Props) {
+export default function DsProductSheet({ product, currentSell, busy, deliveryCharge, onClose, onShare, onAdd }: Props) {
   const img = productImage(product);
   const wholesale = Number(product.wholesale);
   const suggested = Number(product.products?.current_price ?? 0);
@@ -73,8 +75,16 @@ export default function DsProductSheet({ product, currentSell, busy, onClose, on
             <input id="ds-sell" className={inp} type="number" inputMode="decimal" placeholder={`কমপক্ষে ${wholesale}`} value={sell} onChange={(e) => setSell(e.target.value)} />
           </div>
           {tooLow && <p className="mt-2 text-xs font-bold text-red-600">বিক্রয়মূল্য প্রাইসের (পাইকারি) চেয়ে কম হতে পারবে না।</p>}
-          {!tooLow && profit !== null && <p className="mt-2 text-xs font-bold text-emerald-700">এই অর্ডারে আপনার লাভ {tk(profit)}</p>}
-          <p className="mt-2 text-xs text-pink-600">বিক্রয় মূল্যের জায়গায় কাস্টমারের কাছ থেকে যে দাম নেবেন সেটা লিখুন। ডেলিভারি চার্জ চেকআউটে যোগ হবে।</p>
+          {sellNum > 0 && !tooLow && qtyNum >= 1 && (
+            <div className="mt-3 space-y-1 rounded-xl border-2 border-dashed border-orange-500 bg-orange-50 p-3 text-sm">
+              <div className="flex justify-between"><span>পণ্যের দাম (আপনার প্রাইস)</span><b>{tk(wholesale * qtyNum)}</b></div>
+              <div className="flex justify-between"><span>কাস্টমারের কাছ থেকে নেবেন (পণ্য)</span><b>{tk(sellNum * qtyNum)}</b></div>
+              <div className="flex justify-between"><span>ডেলিভারি চার্জ (চেকআউটে যোগ হবে)</span><b>{tk(deliveryCharge)}</b></div>
+              <div className="flex justify-between border-t border-orange-200 pt-1 text-base font-extrabold"><span>কাস্টমার মোট দেবে</span><b>{tk(sellNum * qtyNum + deliveryCharge)}</b></div>
+              <div className="flex justify-between text-base font-extrabold text-emerald-700"><span>আপনার লাভ</span><b>{tk(profit ?? 0)}</b></div>
+              <p className="text-xs text-slate-500">লাভ = কাস্টমারের কাছ থেকে নেওয়া পণ্যের দাম − আপনার প্রাইস। ডেলিভারি চার্জ লাভে ধরা হয় না।</p>
+            </div>
+          )}
 
           <button disabled={!canAdd} onClick={() => onAdd(sellNum, qtyNum, variant)} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 py-3 font-bold text-emerald-700 disabled:opacity-50">
             <ShoppingBasket size={20} /> অর্ডার তালিকায় অ্যাড করুন

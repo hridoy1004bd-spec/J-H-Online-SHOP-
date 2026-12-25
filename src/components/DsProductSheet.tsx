@@ -12,13 +12,15 @@ interface Props {
   /** ড্রপশিপ সেটিংসের ডেলিভারি চার্জ (সার্ভার যেটা অর্ডারে ধরে) */
   deliveryCharge: number;
   onClose: () => void;
+  /** শুধু My Products-এ দাম সেভ করে (অর্ডার তালিকায় যোগ না করে) */
+  onSave: (sell: number) => void;
   onShare: () => void;
   /** দাম সেভ করে অর্ডার তালিকায় যোগ করে */
   onAdd: (sell: number, qty: number, variant: string) => void;
 }
 
 /** প্রোডাক্ট ডিটেইল: ছবি, প্রাইস, সাজেস্টেড দাম, সাইজ, পরিমাণ, বিক্রয়-মূল্য, "অর্ডার তালিকায় অ্যাড করুন" */
-export default function DsProductSheet({ product, currentSell, busy, deliveryCharge, onClose, onShare, onAdd }: Props) {
+export default function DsProductSheet({ product, currentSell, busy, deliveryCharge, onClose, onSave, onShare, onAdd }: Props) {
   const img = productImage(product);
   const wholesale = Number(product.wholesale);
   const suggested = Number(product.products?.current_price ?? 0);
@@ -37,7 +39,7 @@ export default function DsProductSheet({ product, currentSell, busy, deliveryCha
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white pb-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 z-10 flex items-center justify-between bg-orange-600 px-4 py-3 text-white">
+        <div className="sticky top-0 z-10 flex items-center justify-between bg-teal px-4 py-3 text-white">
           <b className="truncate">{productTitle(product)}</b>
           <button aria-label="বন্ধ করুন" onClick={onClose}><X size={22} /></button>
         </div>
@@ -86,8 +88,11 @@ export default function DsProductSheet({ product, currentSell, busy, deliveryCha
             </div>
           )}
 
-          <button disabled={!canAdd} onClick={() => onAdd(sellNum, qtyNum, variant)} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 py-3 font-bold text-emerald-700 disabled:opacity-50">
+          <button disabled={!canAdd} onClick={() => onAdd(sellNum, qtyNum, variant)} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-orange py-3.5 font-extrabold text-white shadow-md disabled:opacity-50">
             <ShoppingBasket size={20} /> অর্ডার তালিকায় অ্যাড করুন
+          </button>
+          <button disabled={busy || !(sellNum >= wholesale)} onClick={() => onSave(sellNum)} className="mt-2 w-full rounded-2xl border-2 border-teal py-3 text-sm font-bold text-teal disabled:opacity-50">
+            শুধু মাই প্রোডাক্টসে রাখুন (লিংক শেয়ারের জন্য)
           </button>
         </div>
       </div>
